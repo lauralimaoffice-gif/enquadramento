@@ -32,14 +32,12 @@
 !/disponibilidade/template.html
 !/disponibilidade/GUIA_DISPONIBILIDADE.md
 
-# mapa de efetivação do enquadramento (DO1): gerador, template, guia e planilha de status
-# (o mapa gerado fica em painel/servidor/enquadramento.html; dados públicos do PEE)
+# painel dos PEEs (enquadramento): gerador do traçado dos trechos e guia
+# (página, catálogo de ações e traçado ficam em painel/servidor/enquadramento*; dados públicos dos estudos)
 !/enquadramento/
 /enquadramento/*
 !/enquadramento/build_mapa_enquadramento.py
-!/enquadramento/template.html
 !/enquadramento/GUIA_ENQUADRAMENTO.md
-!/enquadramento/acoes_DO1.xlsx
 
 # pipeline de padronização (só os scripts)
 !/docs/
@@ -51,7 +49,6 @@
 
 # trava final: mesmo dentro das pastas permitidas, estes nunca sobem
 *.xlsx
-!/enquadramento/acoes_DO1.xlsx
 *.xls
 *.csv
 *.pdf

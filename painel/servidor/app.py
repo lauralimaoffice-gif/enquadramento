@@ -17,9 +17,12 @@ Painel de Disponibilidade Hídrica (/disponibilidade): a página vai sem dados; 
 navegador baixa os dados compactados em partes (/disponibilidade/dados), do arquivo
 instance/disponibilidade_dados.json.gz ou, online, da tabela disponibilidade_partes do Supabase.
 
-Mapa de Efetivação do Enquadramento (/enquadramento): página gerada por enquadramento/build_mapa_enquadramento.py
-(enquadramento.html, vai para o Git). Os dados do PEE são públicos e vão embutidos, mas a página só abre com login.
-O mapa-base (OpenStreetMap), a camada de classes (GeoServer do Sisema) e o Leaflet (unpkg, com SRI) vêm da internet.
+Painel dos PEEs (/enquadramento): acompanhamento das ações dos Programas de Efetivação do Enquadramento,
+com o mapa dos trechos da DO1. Página (enquadramento.html), catálogo de ações (enquadramento_catalogo.json) e
+traçado dos trechos (enquadramento_mapa_DO1.json, de enquadramento/build_mapa_enquadramento.py) vão para o Git:
+são dados públicos dos estudos. Comprovações, validações, ajustes e anexos são gravados pelo servidor
+(/enquadramento/api/...), com as regras de pee.py. O mapa-base (OpenStreetMap), a camada de classes
+(GeoServer do Sisema) e o Leaflet (unpkg, com SRI) vêm da internet.
 
 Rodar localmente:  python painel/servidor/app.py   ->  http://127.0.0.1:8080
 """
@@ -32,6 +35,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
 from politica import normalizar_usuario, validar_nova_senha, senha_inicial_expirada
 import armazenamento
+import pee
 
 INSTANCE = os.path.join(BASE, "instance")
 NA_VERCEL = bool(os.environ.get("VERCEL"))
@@ -40,6 +44,11 @@ TEMPLATE_PAINEL = os.environ.get("PAINEL_TEMPLATE", os.path.join(BASE, "painel_s
 DISP_TEMPLATE = os.environ.get("PAINEL_DISP_TEMPLATE", os.path.join(BASE, "disponibilidade_sem_dados.html"))
 # Mapa de Efetivação do Enquadramento (gerado por enquadramento/build_mapa_enquadramento.py, vai para o Git)
 ENQ_TEMPLATE = os.environ.get("PAINEL_ENQ_TEMPLATE", os.path.join(BASE, "enquadramento.html"))
+ENQ_CATALOGO = os.environ.get("PAINEL_ENQ_CATALOGO", os.path.join(BASE, "enquadramento_catalogo.json"))
+ENQ_MAPAS = os.environ.get("PAINEL_ENQ_MAPAS", BASE)          # enquadramento_mapa_<bacia>.json
+CAT = pee.Catalogo(ENQ_CATALOGO)
+# anexos das comprovações: a Vercel recusa envios acima de 4,5 MB
+ANEXO_MAX = int(float(os.environ.get("PAINEL_ANEXO_MAX_MB", "4" if os.environ.get("VERCEL") else "32")) * 1024 * 1024)
 # o que o mapa busca fora do servidor (somado à CSP só na página /enquadramento)
 ENQ_ESTILOS = "https://unpkg.com"
 ENQ_IMAGENS = "https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com"
@@ -129,7 +138,7 @@ def csrf_token():
     return session["csrf"]
 
 def checar_csrf():
-    t = request.form.get("csrf", "")
+    t = request.form.get("csrf", "") or request.headers.get("X-CSRF", "")
     if not t or not secrets.compare_digest(t, session.get("csrf", "")):
         abort(400)
 
@@ -373,12 +382,124 @@ def enquadramento():
         return resp
     u, reg = ok
     if not tem_enquadramento():
-        return Response("Mapa do enquadramento ainda não gerado neste servidor "
-                        "(rode enquadramento/build_mapa_enquadramento.py).", status=503, mimetype="text/plain")
-    # 2 scripts: o Leaflet (unpkg, com SRI) e o do mapa
-    html = com_nonce(enquadramento_html(), 2).replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/enquadramento")), 1)
+        return Response("Painel do enquadramento não encontrado neste servidor (painel/servidor/enquadramento.html).",
+                        status=503, mimetype="text/plain")
+    # 2 scripts: o Leaflet (unpkg, com SRI) e o do painel
+    html = (com_nonce(enquadramento_html(), 2)
+            .replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/enquadramento")), 1)
+            .replace("__CSRF__", str(escape(csrf_token())), 1)
+            .replace("__ANEXO_MB__", str(ANEXO_MAX // (1024 * 1024)), 1))
+    g.connect = "'self'"                       # catálogo, traçado e comprovações vêm do próprio servidor
     g.estilos, g.imagens = ENQ_ESTILOS, ENQ_IMAGENS
     return Response(html, mimetype="text/html")
+
+# ---------- painel dos PEEs: dados e gravações (só logado; gravações com CSRF no cabeçalho X-CSRF)
+def _logado_ou_401():
+    u, reg = usuario_logado()
+    if not u or reg.get("trocar_senha"):
+        abort(Response('{"erro":"sessão expirada"}', status=401, mimetype="application/json"))
+    return u, reg
+
+def _recusa(e):
+    return {"erro": e.msg}, e.status
+
+@app.get("/enquadramento/catalogo.json")
+def enquadramento_catalogo():
+    _logado_ou_401()
+    return Response(ler_pagina(ENQ_CATALOGO), mimetype="application/json")
+
+@app.get("/enquadramento/mapa/<bacia>.json")
+def enquadramento_mapa(bacia):
+    _logado_ou_401()
+    if not re.fullmatch(r"[A-Z]{2}[0-9]", bacia):
+        abort(404)
+    caminho = os.path.join(ENQ_MAPAS, f"enquadramento_mapa_{bacia}.json")
+    if not os.path.exists(caminho):
+        abort(404)
+    return Response(ler_pagina(caminho), mimetype="application/json")
+
+@app.get("/enquadramento/api/estado")
+def enquadramento_estado():
+    u, reg = _logado_ou_401()
+    docs = ST.pee_listar()
+    usuarios = ST.listar_usuarios()
+    cfg = docs["config"].get("validacao") or {}
+    return {"colecoes": docs,
+            "eu": {"id": u, "nome": reg.get("nome") or u, "gestor": bool(reg.get("pee_gestor")),
+                   "validador": pee.e_validador(u, reg, cfg)},
+            "nomes": {k: (v.get("nome") or k) for k, v in usuarios.items()}}
+
+@app.put("/enquadramento/api/doc/<colecao>/<chave>")
+def enquadramento_gravar(colecao, chave):
+    request.max_content_length = 256 * 1024
+    u, reg = _logado_ou_401()
+    checar_csrf()
+    if colecao not in armazenamento.COLECOES_PEE or not re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", chave):
+        abort(404)
+    try:
+        doc = pee.preparar(colecao, chave, request.get_json(silent=True), u, reg, ST, CAT)
+    except pee.Recusado as e:
+        return _recusa(e)
+    ST.pee_gravar(colecao, chave, doc)
+    return {"ok": True, "doc": doc}
+
+@app.delete("/enquadramento/api/doc/registros/<chave>")
+def enquadramento_apagar(chave):
+    u, reg = _logado_ou_401()
+    checar_csrf()
+    try:
+        pee.pode_apagar_registro(chave, u, reg, ST)
+    except pee.Recusado as e:
+        return _recusa(e)
+    ST.pee_apagar("registros", chave)
+    ST.pee_apagar("validacoes", chave)
+    return {"ok": True}
+
+@app.post("/enquadramento/api/anexos")
+def enquadramento_anexar():
+    request.max_content_length = ANEXO_MAX + 64 * 1024
+    u, reg = _logado_ou_401()
+    checar_csrf()
+    f = request.files.get("arquivo")
+    if not f:
+        return {"erro": "nenhum arquivo enviado"}, 400
+    conteudo = f.read(ANEXO_MAX + 1)
+    if len(conteudo) > ANEXO_MAX:
+        return {"erro": f"arquivo acima de {ANEXO_MAX // (1024 * 1024)} MB"}, 413
+    tipo = pee.tipo_do_arquivo(conteudo)
+    if not tipo:
+        return {"erro": "envie PDF ou imagem (PNG, JPEG, GIF, WebP)"}, 415
+    chave = secrets.token_hex(16)
+    meta = {"nome": pee.nome_seguro(f.filename), "tipo": tipo, "autor": u, "em": pee.agora_ms(), "bytes": len(conteudo)}
+    ST.anexo_gravar(chave, meta, conteudo)
+    return {"id": chave, "url": f"/enquadramento/anexos/{chave}", "contentType": tipo}
+
+@app.get("/enquadramento/anexos/<chave>")
+def enquadramento_anexo(chave):
+    _logado_ou_401()
+    if not pee.CHAVE_ANEXO.fullmatch(chave):
+        abort(404)
+    r = ST.anexo_obter(chave)
+    if not r:
+        abort(404)
+    meta, conteudo = r
+    tipo = meta.get("tipo") if meta.get("tipo") in {t for _, t in pee.TIPOS} | {"image/webp"} else "application/octet-stream"
+    resp = Response(conteudo, mimetype=tipo)
+    nome = meta.get("nome") or "arquivo"
+    from urllib.parse import quote
+    resp.headers["Content-Disposition"] = f"inline; filename*=UTF-8''{quote(nome)}"
+    g.anexo = True
+    return resp
+
+@app.get("/enquadramento/api/usuarios")
+def enquadramento_usuarios():
+    u, reg = _logado_ou_401()
+    if not reg.get("pee_gestor"):
+        return {"erro": "só o gestor"}, 403
+    q = (request.args.get("q") or "").strip().lower()
+    out = [{"id": k, "name": v.get("nome") or k} for k, v in ST.listar_usuarios().items()
+           if v.get("ativo", True) and (not q or q in k.lower() or q in (v.get("nome") or "").lower())]
+    return {"usuarios": out[:20]}
 
 @app.get("/saude")
 def saude():
@@ -402,6 +523,8 @@ def cabecalhos(resp):
     resp.headers["Content-Security-Policy"] = (
         f"default-src 'none'; script-src 'nonce-{getattr(g, 'nonce', None) or secrets.token_urlsafe(18)}'; style-src 'unsafe-inline' https://fonts.googleapis.com{_extra('estilos')}; "
         f"font-src https://fonts.gstatic.com; img-src 'self' data:{_extra('imagens')}; connect-src {getattr(g, 'connect', None) or "'none'"}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    if getattr(g, "anexo", False):   # PDF ou imagem anexada: nada de script, nada de formulário
+        resp.headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"
     if app.config["SESSION_COOKIE_SECURE"]:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     return resp

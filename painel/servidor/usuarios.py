@@ -10,6 +10,7 @@ senão, em instance/usuarios.json (ou PAINEL_USUARIOS).
   python painel/servidor/usuarios.py resetar    <usuario>                     (nova senha inicial aleatória + troca obrigatória)
   python painel/servidor/usuarios.py senha      <usuario>                     (troca a senha; derruba as sessões abertas)
   python painel/servidor/usuarios.py desativar  <usuario>   |  ativar <usuario>  |  remover <usuario>
+  python painel/servidor/usuarios.py gestor     <usuario> sim|nao   (gestor do painel dos PEEs: ajustes, síntese, validadores)
   python painel/servidor/usuarios.py listar
 
 Arquivo do lote: uma pessoa por linha, "email" ou "email;Nome completo".
@@ -65,7 +66,7 @@ def main(argv, st=None):
         for k, v in sorted(U.items()):
             sit = ("DESATIVADO" if not v.get("ativo", True) else "senha inicial EXPIRADA" if senha_inicial_expirada(v)
                    else "1º acesso pendente" if v.get("trocar_senha") else "ativo")
-            print(f"{k:42} {(v.get('nome') or ''):34} {sit:20} senha em {str(v.get('senha_em',''))[:19]}")
+            print(f"{k:42} {(v.get('nome') or ''):34} {sit:20} senha em {str(v.get('senha_em',''))[:19]}{'  · gestor PEE' if v.get('pee_gestor') else ''}")
         pend = sum(1 for v in U.values() if v.get("trocar_senha"))
         print(f"\n{len(U)} usuário(s); {pend} ainda não trocaram a senha inicial.")
         return
@@ -109,6 +110,10 @@ def main(argv, st=None):
                   f"Vale {DIAS_SENHA_INICIAL} dias e precisa ser trocada no próximo acesso. Sessões abertas foram encerradas.")
         else:
             print(f"Senha de {u} trocada. Sessões abertas foram encerradas.")
+    elif cmd == "gestor":
+        if len(args) < 2 or args[1] not in ("sim", "nao"): sys.exit("Use: gestor <usuario> sim|nao")
+        st.atualizar_usuario(u, pee_gestor=args[1] == "sim")
+        print(f"{u} {'agora é' if args[1] == 'sim' else 'deixou de ser'} gestor do painel dos PEEs.")
     elif cmd in ("desativar", "ativar"):
         st.atualizar_usuario(u, ativo=cmd == "ativar", versao=reg.get("versao", 0) + 1)
         print(f"Usuário {u} {'ativado' if cmd == 'ativar' else 'desativado'}.")

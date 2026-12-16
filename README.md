@@ -19,7 +19,8 @@ pelo Decreto Estadual nº 47.383/2018. Identidade visual do Igam. Acesso só com
 | `painel/servidor/` | servidor Flask com login, troca de senha obrigatória no 1º acesso e gestão de usuários |
 | `painel/GUIA_DO_PAINEL.md` · `painel/servidor/LEIA-ME.md` | guias de uso e administração |
 | `disponibilidade/` | gerador e template do Painel de Disponibilidade Hídrica |
-| `enquadramento/` | gerador, template, guia e planilha de status do Mapa de Efetivação do Enquadramento da DO1 (Rio Piranga); a página gerada vai para `painel/servidor/enquadramento.html` e abre em `/enquadramento` |
+| `painel/servidor/enquadramento*` · `painel/servidor/pee.py` | Painel dos PEEs (`/enquadramento`): acompanhamento das ações dos Programas de Efetivação do Enquadramento, com comprovações, validação pelo órgão ambiental e o mapa dos trechos da DO1 |
+| `enquadramento/` | gerador do traçado dos trechos (`build_mapa_enquadramento.py`) e guia do painel dos PEEs |
 
 ## Rodar localmente
 ```
@@ -48,7 +49,7 @@ navegador ──HTTPS──> Vercel (index.py → Flask) ──sb_secret──> 
 - Sem as variáveis do Supabase, o servidor usa arquivos locais (`painel/servidor/instance/`) — modo do computador.
 
 ## Deploy — passo a passo
-1. **Tabelas:** o push na `main` aplica as migrações. Confira em Supabase → Table Editor (`usuarios`, `tentativas_login`, `painel_dados`, `disponibilidade_partes`).
+1. **Tabelas:** o push na `main` aplica as migrações. Confira em Supabase → Table Editor (`usuarios`, `tentativas_login`, `painel_dados`, `disponibilidade_partes`, `pee_docs`, `pee_anexos`).
    Sem a integração GitHub ligada, aplique pela CLI do Supabase: `supabase login`, `supabase link --project-ref <ref>` e
    `supabase db push --remote`. A migração `…_permissoes_service_role.sql` é necessária em projetos novos
    (eles não liberam as tabelas para a chave secreta; sem ela a publicação dá HTTP 403).
@@ -63,7 +64,6 @@ navegador ──HTTPS──> Vercel (index.py → Flask) ──sb_secret──> 
    python painel/servidor/publicar_supabase.py dados
    python disponibilidade/build_disponibilidade.py "<Relatorio_Regularizacao_de_Usos_dd_mm_aaaa.xlsx>"
    python painel/servidor/publicar_supabase.py disponibilidade
-   python enquadramento/build_mapa_enquadramento.py "<pasta com o Tomo II da DO1>"   # gera painel/servidor/enquadramento.html (commit + push)
    python painel/servidor/publicar_supabase.py usuarios
    python painel/servidor/publicar_supabase.py verificar
    ```
@@ -73,5 +73,6 @@ navegador ──HTTPS──> Vercel (index.py → Flask) ──sb_secret──> 
    Sem elas o servidor se recusa a subir (de propósito).
 5. **Atualizar os dados depois:** `build_painel.py` + `publicar_supabase.py dados` (Corpo Receptor) e
    `build_disponibilidade.py` + `publicar_supabase.py disponibilidade` (Disponibilidade Hídrica). Não precisa novo deploy.
-   Mapa do enquadramento: `build_mapa_enquadramento.py` e commit de `painel/servidor/enquadramento.html` (os dados vão na página; publica com o deploy).
+   Painel dos PEEs: comprovações e validações são gravadas pelo próprio painel. O catálogo de ações e o traçado dos trechos
+   (`painel/servidor/enquadramento_*.json`) vão com o deploy; gestores: `python painel/servidor/usuarios.py gestor <usuario> sim`.
 6. **Usuários depois:** com as variáveis do passo 2 no terminal, `usuarios.py` grava direto no Supabase.

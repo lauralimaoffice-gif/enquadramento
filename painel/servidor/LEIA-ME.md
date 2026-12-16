@@ -59,7 +59,7 @@ Online: depois rode `python painel/servidor/publicar_supabase.py dados`. O paine
 
 Disponibilidade Hídrica: `python disponibilidade/build_disponibilidade.py <relatorio.xlsx>` gera `disponibilidade_sem_dados.html` (vai para o Git) e `instance/disponibilidade_dados.json.gz` (nunca vai). Online: `python painel/servidor/publicar_supabase.py disponibilidade`. Os dados são entregues em partes de 3 MB (limite da Vercel: 4,5 MB por resposta), só para quem está logado.
 
-Mapa de Efetivação do Enquadramento (`/enquadramento`): `python enquadramento/build_mapa_enquadramento.py <pasta_DO1>` gera `enquadramento.html` (vai para o Git; os dados do PEE são públicos e vão embutidos). A página só abre com login. A CSP dela libera, só ali, o mapa-base (OpenStreetMap), o GeoServer do Sisema e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
+Painel dos PEEs (`/enquadramento`): página, catálogo de ações e traçado dos trechos vão para o Git (dados públicos dos estudos). Comprovações, validações, ajustes e sínteses são gravados pelo servidor (`/enquadramento/api/...`, com CSRF no cabeçalho `X-CSRF`), com as regras de `pee.py`: autor, datas e validador vêm do servidor; anexos só PDF/imagem, tipo conferido pelo conteúdo, abertos com CSP `sandbox`. Gestor: `python painel/servidor/usuarios.py gestor <usuario> sim`. A CSP da página libera, só ali, o mapa-base (OpenStreetMap), o GeoServer do Sisema e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
 
 ## Testes
 Testes automáticos (login, CSRF, bloqueio, primeiro acesso, troca de senha, cookie copiado depois de Sair, cabeçalhos) passaram em 23/11/2026: 43 no modo arquivo e 45 com o Supabase simulado. A partida na Vercel recusa subir sem `PAINEL_SECRET_KEY`, `PAINEL_HTTPS=1` e as variáveis do Supabase.
@@ -78,4 +78,9 @@ Testes automáticos (login, CSRF, bloqueio, primeiro acesso, troca de senha, coo
 | `PAINEL_INATIVIDADE_MIN` | encerra a sessão após esse tempo sem uso | 30 |
 | `PAINEL_DISP_TEMPLATE` | página do Painel de Disponibilidade sem dados | `painel/servidor/disponibilidade_sem_dados.html` |
 | `PAINEL_DISP_DADOS` | dados da disponibilidade no modo local | `painel/servidor/instance/disponibilidade_dados.json.gz` |
-| `PAINEL_ENQ_TEMPLATE` | página do Mapa de Efetivação do Enquadramento | `painel/servidor/enquadramento.html` |
+| `PAINEL_ENQ_TEMPLATE` | página do painel dos PEEs | `painel/servidor/enquadramento.html` |
+| `PAINEL_ENQ_CATALOGO` | catálogo de ações dos PEEs | `painel/servidor/enquadramento_catalogo.json` |
+| `PAINEL_ENQ_MAPAS` | pasta dos traçados `enquadramento_mapa_<BACIA>.json` | `painel/servidor/` |
+| `PAINEL_PEE_DADOS` | comprovações, validações e ajustes no modo local | `painel/servidor/instance/enquadramento.json` |
+| `PAINEL_PEE_ANEXOS` | arquivos anexados no modo local | `painel/servidor/instance/anexos/` |
+| `PAINEL_ANEXO_MAX_MB` | tamanho máximo de cada anexo | 32 no computador, 4 na Vercel |

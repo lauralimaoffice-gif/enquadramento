@@ -30,7 +30,18 @@ open(os.environ["PAINEL_DISP_DADOS"], "wb").write(DISP_GZ)
 # mapa do enquadramento fictício: página com dados públicos embutidos, aberta só com login
 os.environ["PAINEL_ENQ_TEMPLATE"] = os.path.join(tmp, "enq.html")
 open(os.environ["PAINEL_ENQ_TEMPLATE"], "w", encoding="utf-8").write(
-    '<html><header><!--__SESSAO__--></header><script src="https://unpkg.com/leaflet.js"></script><script>ENQ_FICTICIO</script></html>')
+    '<html><head><meta name="csrf" content="__CSRF__"><meta name="anexo-mb" content="__ANEXO_MB__"></head>'
+    '<header><!--__SESSAO__--></header><script src="https://unpkg.com/leaflet.js"></script><script>ENQ_FICTICIO</script></html>')
+# painel dos PEEs: catálogo e traçado fictícios; comprovações e anexos em pasta temporária
+os.environ["PAINEL_ENQ_CATALOGO"] = os.path.join(tmp, "catalogo.json")
+json.dump({"bacias": {"DO1": {"nome": "Bacia Fictícia"}}, "niveis": {}, "trechos": {"DO1": {"DO1-1": {"nome": "DO1-1 – Rio Fictício"}}},
+           "acoes": [{"id": "DO1-ficticia-CU", "b": "DO1", "tr": ["DO1-1"]}]}, open(os.environ["PAINEL_ENQ_CATALOGO"], "w", encoding="utf-8"))
+os.environ["PAINEL_ENQ_MAPAS"] = tmp
+json.dump({"ch": "DO1", "trechos": [{"id": "DO1-1", "linhas": [[[-43.0, -20.0], [-43.1, -20.1]]]}]},
+          open(os.path.join(tmp, "enquadramento_mapa_DO1.json"), "w", encoding="utf-8"))
+os.environ["PAINEL_PEE_DADOS"] = os.path.join(tmp, "pee.json")
+os.environ["PAINEL_PEE_ANEXOS"] = os.path.join(tmp, "anexos")
+os.environ["PAINEL_ANEXO_MAX_MB"] = "1"
 os.environ["PAINEL_SECRET_KEY"] = secrets.token_hex(32)
 os.environ["PAINEL_SENHA_STDIN"] = "1"
 senha = secrets.token_urlsafe(18)          # senha de teste gerada; nunca impressa
@@ -39,7 +50,7 @@ import armazenamento
 
 class FakePostgREST:
     """Imita o subconjunto da API REST do Supabase usado pelo servidor (eq, gte, lt, order, limit, Prefer)."""
-    def __init__(self): self.t = {"usuarios": [], "tentativas_login": [], "painel_dados": [], "disponibilidade_partes": []}; self.seq = 0; self.chamadas = []
+    def __init__(self): self.t = {"usuarios": [], "tentativas_login": [], "painel_dados": [], "disponibilidade_partes": [], "pee_docs": [], "pee_anexos": []}; self.seq = 0; self.chamadas = []
     def _filtra(self, linhas, params):
         out = list(linhas)
         for k, v in (params or {}).items():
@@ -243,13 +254,96 @@ ok("enquadramento abre logado, com Sair e links para os outros dois painéis",
    r.status_code == 200 and "ENQ_FICTICIO" in b and "/sair" in b and 'href="/"' in b and 'href="/disponibilidade"' in b and 'href="/enquadramento"' not in b)
 ok("página do enquadramento com nonce nos dois scripts (Leaflet e mapa)", len(re.findall(r'<script nonce="[^"]+"', b)) == 2)
 csp = r.headers.get("Content-Security-Policy", "")
-ok("CSP do mapa libera só o mapa-base, o GeoServer e o Leaflet, e não busca dados (connect-src 'none')",
+ok("CSP do painel dos PEEs libera só o mapa-base, o GeoServer e o Leaflet, e só busca dados no próprio servidor",
    "img-src 'self' data: https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com;" in csp
-   and "https://unpkg.com;" in csp.split("style-src")[1] and "connect-src 'none'" in csp and "frame-ancestors 'none'" in csp)
+   and "https://unpkg.com;" in csp.split("style-src")[1] and "connect-src 'self'" in csp and "frame-ancestors 'none'" in csp)
+ok("página do painel dos PEEs leva o token CSRF da sessão e o limite de anexo", 'name="csrf" content="__CSRF__"' not in b
+   and re.search(r'name="csrf" content="[A-Za-z0-9_-]{20,}"', b) and 'name="anexo-mb" content="1"' in b)
 ok("os outros painéis não ganham as origens do mapa", "openstreetmap" not in c6.get("/").headers.get("Content-Security-Policy", "")
    and "openstreetmap" not in c6.get("/disponibilidade").headers.get("Content-Security-Policy", ""))
 ok("painel principal e disponibilidade mostram link para o enquadramento",
    'href="/enquadramento"' in c6.get("/").get_data(as_text=True) and 'href="/enquadramento"' in c6.get("/disponibilidade").get_data(as_text=True))
+
+# ---------------- painel dos PEEs: comprovações, validação, anexos e permissões ----------------
+def token_pee(cl):
+    return re.search(r'name="csrf" content="([^"]+)"', cl.get("/enquadramento").get_data(as_text=True)).group(1)
+def put(cl, tok, col, chave, d):
+    return cl.put(f"/enquadramento/api/doc/{col}/{chave}", json=d, headers={"X-CSRF": tok})
+print(cli("gestor", "teste.igam", "sim"))
+limpar_tentativas(); cg = A.app.test_client(); t = csrf(cg); cg.post("/login", data={"csrf": t, "usuario": "teste.igam", "senha": senha2})
+tg, tf = token_pee(cg), token_pee(c6)        # gestor (teste.igam) e técnica comum (fulana)
+ok("dados do painel dos PEEs sem login: 401", all(anon.get(u).status_code == 401 for u in
+   ("/enquadramento/catalogo.json", "/enquadramento/mapa/DO1.json", "/enquadramento/api/estado", "/enquadramento/anexos/" + "0" * 32)))
+ok("catálogo e traçado abrem logado", c6.get("/enquadramento/catalogo.json").get_json()["acoes"][0]["id"] == "DO1-ficticia-CU"
+   and c6.get("/enquadramento/mapa/DO1.json").get_json()["trechos"][0]["id"] == "DO1-1")
+ok("traçado: nome de bacia inválido ou inexistente dá 404", c6.get("/enquadramento/mapa/..%2fsecret_key.json").status_code == 404
+   and c6.get("/enquadramento/mapa/XX9.json").status_code == 404)
+e = c6.get("/enquadramento/api/estado").get_json()
+ok("estado diz quem é a pessoa e o papel dela", e["eu"]["id"] == "fulana.teste@meioambiente.mg.gov.br" and not e["eu"]["gestor"] and not e["eu"]["validador"]
+   and cg.get("/enquadramento/api/estado").get_json()["eu"]["gestor"] is True)
+ok("estado não expõe hash nem sessão dos usuários", "hash" not in json.dumps(e) and "sid" not in json.dumps(e) and "scrypt" not in json.dumps(e))
+# anexos
+PDF = b"%PDF-1.4\n% teste\n"
+r = c6.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), "laudo.pdf")}, content_type="multipart/form-data")
+ok("anexo sem CSRF é recusado (400)", r.status_code == 400)
+r = c6.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), "../../laudo<x>.pdf")}, content_type="multipart/form-data", headers={"X-CSRF": tf})
+an = r.get_json() or {}
+ok("PDF anexado: código aleatório, tipo pelo conteúdo", r.status_code == 200 and re.fullmatch(r"[0-9a-f]{32}", an.get("id", "")) and an.get("contentType") == "application/pdf")
+r = c6.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(b"<script>alert(1)</script>"), "x.pdf")}, content_type="multipart/form-data", headers={"X-CSRF": tf})
+ok("arquivo que não é PDF nem imagem é recusado (415), mesmo com nome .pdf", r.status_code == 415)
+r = c6.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF + b"0" * (1024 * 1024)), "grande.pdf")}, content_type="multipart/form-data", headers={"X-CSRF": tf})
+ok("anexo acima do limite é recusado", r.status_code == 413)
+r = cg.get(f"/enquadramento/anexos/{an.get('id')}")
+ok("anexo abre logado, com nome limpo, sem script (CSP sandbox)", r.status_code == 200 and r.data == PDF and r.mimetype == "application/pdf"
+   and "laudo%3Cx%3E.pdf" not in r.headers.get("Content-Disposition", "") and "laudox.pdf" in r.headers.get("Content-Disposition", "")
+   and "sandbox" in r.headers.get("Content-Security-Policy", "") and "script-src" not in r.headers.get("Content-Security-Policy", ""))
+# comprovação
+reg = {"acao": "DO1-ficticia-CU", "nivel": 0.5, "data": "2026-01-10", "desc": "Licença de instalação emitida", "autor": "outra.pessoa",
+       "criado": 1, "bacia": "XX9", "arquivos": [{"id": an.get("id"), "url": "https://malicioso.example/x"}]}
+ok("comprovação sem CSRF é recusada (400)", c6.put("/enquadramento/api/doc/registros/rteste001", json=reg).status_code == 400)
+r = put(c6, tf, "registros", "rteste001", reg); d = (r.get_json() or {}).get("doc", {})
+ok("comprovação gravada com autor, bacia, data e link do anexo definidos pelo servidor",
+   r.status_code == 200 and d.get("autor") == "fulana.teste@meioambiente.mg.gov.br" and d.get("bacia") == "DO1" and d.get("criado", 0) > 1
+   and d["arquivos"][0]["url"] == f"/enquadramento/anexos/{an.get('id')}" and d["arquivos"][0]["nome"] == "laudox.pdf")
+ok("comprovação repetida (mesmo código) é recusada (409)", put(c6, tf, "registros", "rteste001", reg).status_code == 409)
+ok("comprovação de ação inexistente, nível inválido ou data futura é recusada",
+   put(c6, tf, "registros", "rteste002", {**reg, "acao": "nao-existe"}).status_code == 400
+   and put(c6, tf, "registros", "rteste003", {**reg, "nivel": 0.6}).status_code == 400
+   and put(c6, tf, "registros", "rteste004", {**reg, "data": "2999-01-01"}).status_code == 400)
+ok("anexo de outra pessoa não pode ser usado na comprovação", put(cg, tg, "registros", "rteste005", reg).status_code == 400)
+ok("coleção desconhecida ou código inválido: 404", put(c6, tf, "usuarios", "x", {}).status_code == 404
+   and c6.put("/enquadramento/api/doc/registros/a%2Fb", json=reg, headers={"X-CSRF": tf}).status_code == 404)
+# validação e papéis
+val = {"status": "validada", "nivel": 0.5, "orgao": "IGAM", "docs": [an.get("id")], "validador": "outra.pessoa", "em": 1}
+ok("técnica fora da lista de validadores não valida (403)", put(c6, tf, "validacoes", "rteste001", val).status_code == 403)
+ok("técnica não mexe em ajustes, síntese nem lista de validadores (403)",
+   put(c6, tf, "ajustes", "DO1-ficticia-CU", {"prazo": 2030}).status_code == 403 and put(c6, tf, "analises", "DO1", {"c": "x"}).status_code == 403
+   and put(c6, tf, "config", "validacao", {"validadores": ["fulana.teste@meioambiente.mg.gov.br"]}).status_code == 403)
+ok("nível validado acima do declarado é recusado", put(cg, tg, "validacoes", "rteste001", {**val, "nivel": 0.75}).status_code == 400)
+ok("devolver sem parecer é recusado", put(cg, tg, "validacoes", "rteste001", {**val, "status": "devolvida"}).status_code == 400)
+r = put(cg, tg, "validacoes", "rteste001", {**val, "status": "devolvida", "parecer": "Falta o número da licença"})
+r = put(cg, tg, "validacoes", "rteste001", val); v = (r.get_json() or {}).get("doc", {})
+ok("gestor valida; validador e data vêm do servidor; histórico guarda a devolução",
+   r.status_code == 200 and v.get("validador") == "teste.igam" and v.get("em", 0) > 1 and v["hist"][0]["status"] == "devolvida")
+ok("técnica não apaga comprovação já validada (403)", c6.delete("/enquadramento/api/doc/registros/rteste001", headers={"X-CSRF": tf}).status_code == 403)
+r = put(cg, tg, "config", "validacao", {"validadores": ["fulana.teste@meioambiente.mg.gov.br", "nao.existe"], "orgao": "IGAM"})
+ok("gestor define validadores; nomes que não são usuários são descartados", r.status_code == 200 and r.get_json()["doc"]["validadores"] == ["fulana.teste@meioambiente.mg.gov.br"])
+ok("depois disso a técnica valida", put(c6, tf, "validacoes", "rteste001", val).status_code == 200
+   and c6.get("/enquadramento/api/estado").get_json()["eu"]["validador"] is True)
+ok("gestor grava ajuste e síntese", put(cg, tg, "ajustes", "DO1-ficticia-CU", {"prazo": 2031, "naoExec": False, "obs": "repactuado"}).status_code == 200
+   and put(cg, tg, "analises", "DO1", {"c": "constatações", "r": "recomendações"}).status_code == 200
+   and put(cg, tg, "ajustes", "DO1-ficticia-CU", {"prazo": 1900}).status_code == 400)
+r = put(c6, tf, "registros", "rteste006", {**reg, "arquivos": []})
+ok("técnica apaga a própria comprovação ainda não validada", r.status_code == 200
+   and c6.delete("/enquadramento/api/doc/registros/rteste006", headers={"X-CSRF": tf}).status_code == 200)
+ok("gestor apaga qualquer comprovação (e a validação dela)", cg.delete("/enquadramento/api/doc/registros/rteste001", headers={"X-CSRF": tg}).status_code == 200
+   and "rteste001" not in json.dumps(cg.get("/enquadramento/api/estado").get_json()["colecoes"]))
+ok("busca de usuários só para o gestor", c6.get("/enquadramento/api/usuarios?q=fulana").status_code == 403
+   and cg.get("/enquadramento/api/usuarios?q=fulana").get_json()["usuarios"][0]["id"] == "fulana.teste@meioambiente.mg.gov.br")
+if MODO == "supabase":
+    ok("chave pública: tabelas do painel dos PEEs sem acesso (RLS na migração)",
+       all(x in open(os.path.join(os.path.dirname(SRV), "..", "supabase", "migrations", "20261216120000_pee_docs.sql"), encoding="utf-8").read()
+           for x in ("pee_docs enable row level security", "pee_anexos enable row level security")))
 
 # ---------------- cookie copiado antes de sair não vale mais ----------------
 cookie = c6.get_cookie("painel_sessao").value
@@ -259,6 +353,8 @@ c8 = A.app.test_client(); c8.set_cookie("painel_sessao", cookie)
 ok("cookie copiado antes do Sair não abre o painel", c8.get("/").status_code == 302)
 ok("cookie copiado antes do Sair não baixa dados de disponibilidade", c8.get("/disponibilidade/dados").status_code == 401)
 ok("cookie copiado antes do Sair não abre o mapa do enquadramento", c8.get("/enquadramento").status_code == 302)
+ok("cookie copiado antes do Sair não lê nem grava no painel dos PEEs", c8.get("/enquadramento/api/estado").status_code == 401
+   and c8.put("/enquadramento/api/doc/registros/rteste009", json={}, headers={"X-CSRF": tf}).status_code == 401)
 _code, _out = cli("resetar", "fulana.teste@meioambiente.mg.gov.br")
 _nova = (re.search(r"Nova senha inicial: (\S+)", _out) or [None, ""])[1]
 U = A.ST.listar_usuarios()

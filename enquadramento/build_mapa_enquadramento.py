@@ -1,24 +1,21 @@
 # -*- coding: utf-8 -*-
-"""Gera o Mapa de Efetivação do Enquadramento da CH DO1 (Rio Piranga): HTML interativo, um clique por trecho.
+"""Gera a geometria dos trechos da CH DO1 (Rio Piranga) para o mapa do painel dos PEEs (/enquadramento).
 
 Uso:
-    python enquadramento/build_mapa_enquadramento.py  <pasta_DO1>  [saida.html]
+    python enquadramento/build_mapa_enquadramento.py  <pasta_DO1>  [saida.json]
 
 <pasta_DO1>: pasta com o Tomo II do estudo (6_ECA_DO1-TOMOII.pdf), por exemplo
     C:/Enq_Igam/Docs_Base/Enquadramentos_2026/DOCE/DO1
 Precisa do pdftotext (Poppler; vem com o Git para Windows em /ucrt64/bin) e de internet (GeoServer do Sisema).
 
-Fontes:
-  - Ações, municípios contribuintes, metas e investimento: Tomo II, Apêndice III (fichas-resumo por município e por trecho)
-    do PP06 – Proposta de Enquadramento e Programa de Efetivação da DO1 (ENGECORPS/ANA, 2023; DN CERH-MG nº 88/2023).
-  - Geometria dos trechos: GeoServer do Sisema (IDE-Sisema), camadas de IQA por ottotrecho e de enquadramento DO1.
-  - Andamento das ações: planilha acoes_DO1.xlsx (criada aqui na 1ª vez; você preenche a coluna status).
+Como funciona:
+  - Lê as fichas-resumo por trecho do Tomo II, Apêndice III, do PP06 – Proposta de Enquadramento e Programa de
+    Efetivação da DO1 (ENGECORPS/ANA, 2023; DN CERH-MG nº 88/2023): código, rio, coordenadas e ottotrechos.
+  - Baixa o traçado no GeoServer do Sisema (IDE-Sisema), camadas de IQA por ottotrecho e de enquadramento DO1.
+    Quando a lista de ottotrechos da ficha não confere, refaz o traçado pelo rio entre as coordenadas da ficha.
 
-Percentual de efetivação de um trecho = ações concluídas ÷ ações previstas no PEE para os municípios que contribuem
-com carga para o trecho (fichas-resumo por trecho). Fora do Git: só o cache.
-
-Saída padrão: painel/servidor/enquadramento.html, a página que o servidor do painel mostra em /enquadramento
-(com o mesmo login). Os dados do PEE são públicos e vão embutidos na página.
+Saída padrão: painel/servidor/enquadramento_mapa_DO1.json (vai para o Git). O painel junta o traçado ao catálogo de
+ações pelo código do trecho; ações, metas e andamento (comprovações validadas) vêm do painel. Fora do Git: o cache.
 """
 import sys, os, re, json, math, subprocess, unicodedata, datetime as dt, collections, time
 import requests
@@ -28,15 +25,11 @@ ROOT = os.path.dirname(HERE)
 if len(sys.argv) < 2:
     sys.exit(__doc__)
 PASTA = sys.argv[1]
-OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "painel", "servidor", "enquadramento.html")
-TPL = os.path.join(HERE, "template.html")
-LOGO = os.path.join(ROOT, "painel", "assets", "igam-logo.svg")
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "painel", "servidor", "enquadramento_mapa_DO1.json")
 CACHE = os.path.join(HERE, ".cache")
-PLANILHA = os.path.join(HERE, "acoes_DO1.xlsx")
 GEOSERVER = "https://geoserver.meioambiente.mg.gov.br/IDE/ows"
 CAMADA_ENQ = "IDE:ide_2019_do_enq_corpos_dagua_do1_lin"
 CAMADA_IQA = "IDE:ide_2201_mg_indice_qualidade_agua_lin"
-STATUS = ["Não informado", "Não iniciada", "Em andamento", "Concluída"]
 os.makedirs(CACHE, exist_ok=True)
 
 falhas = []
@@ -212,99 +205,30 @@ def contorno():
                 aneis=[simplifica(anel, 0.003) for poly in polys for anel in poly[:1] if len(anel) > 20])
 CONT = em_cache("contorno_do1.json", contorno)
 
-# ------------------------------------------------------------------ 3. planilha de andamento das ações
-from openpyxl import Workbook, load_workbook
-from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.styles import Font, Alignment, PatternFill
-
-trechos_do_mun = collections.defaultdict(list)
-for t in PEE["trechos"]:
-    for x in t["municipios"]:
-        trechos_do_mun[chave(x)].append(t["id"])
-linhas_acao = []
-for m in PEE["municipios"]:
-    for a in m["acoes"]:
-        linhas_acao.append(dict(id=f"{chave(m['municipio'])[:12].upper()}-{a['n']}", municipio=m["municipio"], n=a["n"], prazo=a["prazo"],
-                                acao=a["acao"], custo=a["custo"], trechos=", ".join(trechos_do_mun.get(chave(m["municipio"]), []))))
-tst(len({l["id"] for l in linhas_acao}) == len(linhas_acao), "código único para cada ação")
-
-COLS = ["id", "municipio", "prazo", "n", "acao", "custo_rs", "trechos_do_pee", "status", "data_atualizacao", "fonte_da_informacao", "observacao"]
-estado = {}
-if os.path.exists(PLANILHA):
-    ws = load_workbook(PLANILHA, data_only=True)["Ações"]
-    cab = [c.value for c in ws[1]]
-    for row in ws.iter_rows(min_row=2, values_only=True):
-        r = dict(zip(cab, row))
-        if r.get("id"):
-            st = (r.get("status") or "Não informado").strip()
-            if st not in STATUS:
-                falhas.append(f"status inválido na planilha ({r['id']}): {st}"); print("FALHOU - status inválido:", r["id"], st)
-            d = r.get("data_atualizacao")
-            estado[r["id"]] = dict(status=st, data=d.strftime("%d/%m/%Y") if isinstance(d, (dt.date, dt.datetime)) else (str(d) if d else ""),
-                                   fonte=r.get("fonte_da_informacao") or "", obs=r.get("observacao") or "")
-    print(f"planilha lida: {PLANILHA} ({sum(1 for v in estado.values() if v['status'] != 'Não informado')} ações com status informado)")
-
-novas = [l for l in linhas_acao if l["id"] not in estado]
-if not os.path.exists(PLANILHA) or novas:
-    # cria (ou completa) a planilha, mantendo o que já foi preenchido
-    wb = Workbook(); ws = wb.active; ws.title = "Ações"
-    ws.append(COLS)
-    for l in linhas_acao:
-        e = estado.get(l["id"], {})
-        ws.append([l["id"], l["municipio"], l["prazo"], l["n"], l["acao"], l["custo"], l["trechos"], e.get("status", "Não informado"),
-                   e.get("data", ""), e.get("fonte", ""), e.get("obs", "")])
-    dv = DataValidation(type="list", formula1='"' + ",".join(STATUS) + '"', allow_blank=False, showErrorMessage=True,
-                        errorTitle="Status", error="Use: " + ", ".join(STATUS))
-    ws.add_data_validation(dv); dv.add(f"H2:H{len(linhas_acao) + 1}")
-    for c in ws[1]: c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="0B4F8A")
-    for col, w in zip("ABCDEFGHIJK", [16, 22, 18, 5, 90, 14, 30, 16, 16, 30, 40]): ws.column_dimensions[col].width = w
-    for row in ws.iter_rows(min_row=2):
-        row[4].alignment = Alignment(wrap_text=True, vertical="top"); row[5].number_format = 'R$ #,##0'
-    ws.freeze_panes = "B2"; ws.auto_filter.ref = ws.dimensions
-    leia = wb.create_sheet("Leia-me")
-    for linha in ["Andamento das ações do Programa de Efetivação do Enquadramento (PEE) – CH DO1 Rio Piranga",
-                  "Fonte das ações: Tomo II, Apêndice III.1 (fichas-resumo por município) do PP06 – DN CERH-MG nº 88/2023.",
-                  "Preencha a coluna 'status' (lista): Não informado, Não iniciada, Em andamento ou Concluída.",
-                  "Registre a data, a fonte da informação (ex.: ofício, relatório do CBH, visita) e observações.",
-                  "Depois rode de novo: python enquadramento/build_mapa_enquadramento.py <pasta_DO1>",
-                  "Percentual de efetivação do trecho = ações concluídas ÷ ações previstas para os municípios contribuintes do trecho.",
-                  "Não apague nem renomeie a coluna 'id': é ela que liga a ação ao mapa."]:
-        leia.append([linha])
-    leia.column_dimensions["A"].width = 120
-    wb.save(PLANILHA)
-    print(("planilha criada: " if not estado else f"planilha completada com {len(novas)} ações novas: ") + PLANILHA)
-
-# ------------------------------------------------------------------ 4. dados do mapa e percentuais
+# ------------------------------------------------------------------ 3. geometria para o painel dos PEEs
+# O painel (/enquadramento) junta esta geometria ao catálogo de ações (painel/servidor/enquadramento_catalogo.json)
+# pelo código do trecho. Ações, metas, municípios e andamento vêm do painel; aqui só o traçado.
+CAT = os.path.join(ROOT, "painel", "servidor", "enquadramento_catalogo.json")
 D = dict(ch="DO1", nome=CONT["nome"], area=CONT["area"], gerado_em=dt.date.today().strftime("%d/%m/%Y"),
-         fonte="PP06 – Proposta de Enquadramento e Programa de Efetivação da CH do Rio Piranga (ENGECORPS/ANA, 2023), Tomo II, Apêndice III; "
-               "DN CERH-MG nº 88/2023; geometria: GeoServer IDE-Sisema",
+         fonte="Traçado: GeoServer IDE-Sisema (ottotrechos das fichas-resumo do PP06, Tomo II, Apêndice III – ENGECORPS/ANA, 2023)",
          wms=dict(url="https://geoserver.meioambiente.mg.gov.br/IDE/wms", camada=CAMADA_ENQ),
-         status=STATUS, contorno=CONT["aneis"], trechos=[], municipios={})
-for m in PEE["municipios"]:
-    D["municipios"][m["municipio"]] = dict(situacao=m["situacao_atual"], acoes=[
-        dict(id=l["id"], n=l["n"], prazo=l["prazo"], acao=l["acao"], custo=l["custo"], **estado.get(l["id"], dict(status="Não informado", data="", fonte="", obs="")))
-        for l in linhas_acao if l["municipio"] == m["municipio"]])
-nome_mun = {chave(m): m for m in D["municipios"]}
+         contorno=CONT["aneis"], trechos=[])
 for t in PEE["trechos"]:
-    munis = [nome_mun[chave(x)] for x in t["municipios"]]
-    acs = [a for mu in munis for a in D["municipios"][mu]["acoes"]]
-    cont = collections.Counter(a["status"] for a in acs)
-    D["trechos"].append(dict(id=t["id"], rio=t["rio"].replace("Rua Mainart", "Rio Mainart"), ini=t["ini"], fim=t["fim"], metas=t["metas"],
-                             investimento=t["investimento"], municipios=munis, geo=GEO[t["id"]]["fonte"],
-                             linhas=[simplifica(l) for l in GEO[t["id"]]["linhas"] if len(l) > 1],
-                             total=len(acs), concluidas=cont["Concluída"], andamento=cont["Em andamento"],
-                             informadas=len(acs) - cont["Não informado"],
-                             pct=round(100 * cont["Concluída"] / len(acs), 1) if acs else None))
-tst(all(t["total"] > 0 for t in D["trechos"]), "todo trecho tem ações previstas")
-tst(sum(len(m["acoes"]) for m in D["municipios"].values()) == len(linhas_acao), "todas as ações chegam ao mapa")
+    D["trechos"].append(dict(id=t["id"], rio=t["rio"].replace("Rua Mainart", "Rio Mainart"), ini=t["ini"], fim=t["fim"],
+                             geo=GEO[t["id"]]["fonte"], linhas=[simplifica(l) for l in GEO[t["id"]]["linhas"] if len(l) > 1]))
+tst(all(t["linhas"] for t in D["trechos"]), "todo trecho tem traçado")
+if os.path.exists(CAT):
+    with open(CAT, encoding="utf-8") as f:
+        cat = set(json.load(f)["trechos"].get("DO1", {}))
+    ids = {t["id"] for t in D["trechos"]}
+    tst(ids <= cat, f"todo trecho do mapa existe no catálogo do painel {sorted(ids - cat) or ''}")
+else:
+    print("aviso: catálogo do painel não encontrado; não deu para conferir os códigos dos trechos")
 
-raw = json.dumps(D, ensure_ascii=False, separators=(",", ":"))
-tst("</script" not in raw.lower(), "dados sem '</script' (não quebram a página)")
-html = open(TPL, encoding="utf-8").read()
-tst(html.count("/*__DADOS__*/null") == 1 and "<!--__SESSAO__-->" in html, "marcadores de dados e de sessão no template")
-logo = open(LOGO, encoding="utf-8").read() if os.path.exists(LOGO) else ""
-html = html.replace("/*__DADOS__*/null", raw).replace("<!--__LOGO__-->", logo)
-open(OUT, "w", encoding="utf-8").write(html)
-print(f"\nmapa gerado: {OUT} ({len(html) / 1e6:.1f} MB)")
+texto = json.dumps(D, ensure_ascii=False, separators=(",", ":"))
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+with open(OUT, "w", encoding="utf-8") as f:
+    f.write(texto)
+print(f"\ngeometria gerada: {OUT} ({len(texto) / 1e6:.1f} MB, {len(D['trechos'])} trechos)")
 if falhas:
     sys.exit(f"{len(falhas)} verificação(ões) falharam: " + "; ".join(falhas))
