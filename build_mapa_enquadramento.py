@@ -12,7 +12,7 @@ Fontes:
   - Ações, municípios contribuintes, metas e investimento: Tomo II, Apêndice III (fichas-resumo por município e por trecho)
     do PP06 – Proposta de Enquadramento e Programa de Efetivação da DO1 (ENGECORPS/ANA, 2023; DN CERH-MG nº 88/2023).
   - Geometria dos trechos: GeoServer do Sisema (IDE-Sisema), camadas de IQA por ottotrecho e de enquadramento DO1.
-  - Andamento das ações: planilha enquadramento/acoes_DO1.xlsx (criada aqui na 1ª vez; você preenche a coluna status).
+  - Andamento das ações: planilha acoes_DO1.xlsx (criada aqui na 1ª vez; você preenche a coluna status).
 
 Percentual de efetivação de um trecho = ações concluídas ÷ ações previstas no PEE para os municípios que contribuem
 com carga para o trecho (fichas-resumo por trecho). Fora do Git: o cache, a planilha de status e o HTML gerado.

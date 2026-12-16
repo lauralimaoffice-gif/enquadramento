@@ -10,18 +10,20 @@ Mapa interativo dos 61 trechos do Programa de Efetivação do Enquadramento (PEE
 ## Gerar o mapa
 
 ```powershell
-.venv\Scripts\python.exe enquadramento\build_mapa_enquadramento.py "C:\Enq_Igam\Docs_Base\Enquadramentos_2026\DOCE\DO1"
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python.exe build_mapa_enquadramento.py "C:\Enq_Igam\Docs_Base\Enquadramentos_2026\DOCE\DO1"
 ```
 
 Precisa de internet (GeoServer do Sisema) e do `pdftotext` (vem com o Git para Windows, em `C:\Program Files\Git\ucrt64\bin`; ponha essa pasta no PATH).
-Na primeira vez, baixa a geometria e cria `enquadramento\acoes_DO1.xlsx`. As outras vezes usam o cache (`enquadramento\.cache`);
+Na primeira vez, baixa a geometria e cria `acoes_DO1.xlsx`. As outras vezes usam o cache (`.cache`);
 apague essa pasta para ler o PDF e o GeoServer de novo.
 
-Resultado: `enquadramento\Mapa_Enquadramento_DO1.html`. Abra pelo navegador. O mapa-base e a camada de classes vêm da internet.
+Resultado: `Mapa_Enquadramento_DO1.html`. Abra pelo navegador. O mapa-base e a camada de classes vêm da internet.
 
 ## Informar o andamento das ações
 
-1. Abra `enquadramento\acoes_DO1.xlsx` e preencha a coluna **status** (lista: Não informado, Não iniciada, Em andamento, Concluída),
+1. Abra `acoes_DO1.xlsx` e preencha a coluna **status** (lista: Não informado, Não iniciada, Em andamento, Concluída),
    com data, fonte da informação e observação.
 2. Rode o gerador de novo. O mapa recalcula os percentuais.
 
