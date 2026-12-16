@@ -210,8 +210,8 @@ ok("enquadramento abre logado, com Sair e sem links para outros painéis",
    r.status_code == 200 and "ENQ_FICTICIO" in b and "/sair" in b and "/disponibilidade" not in b and 'href="/"' not in b)
 ok("página do enquadramento com nonce nos dois scripts (Leaflet e mapa)", len(re.findall(r'<script nonce="[^"]+"', b)) == 2)
 csp = r.headers.get("Content-Security-Policy", "")
-ok("CSP do painel dos PEEs libera só o mapa-base, o GeoServer e o Leaflet, e só busca dados no próprio servidor",
-   "img-src 'self' data: https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com;" in csp
+ok("CSP do painel dos PEEs libera só o GeoServer do Sisema (mapa-base e classes) e o Leaflet, e só busca dados no próprio servidor",
+   "img-src 'self' data: https://geoserver.meioambiente.mg.gov.br https://unpkg.com;" in csp
    and "https://unpkg.com;" in csp.split("style-src")[1] and "connect-src 'self'" in csp and "frame-ancestors 'none'" in csp)
 ok("página do painel dos PEEs leva o token CSRF da sessão e o limite de anexo", 'name="csrf" content="__CSRF__"' not in b
    and re.search(r'name="csrf" content="[A-Za-z0-9_-]{20,}"', b) and 'name="anexo-mb" content="1"' in b)

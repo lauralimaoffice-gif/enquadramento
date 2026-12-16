@@ -47,7 +47,7 @@ Abra http://127.0.0.1:8080 no navegador e entre com um usuário cadastrado.
 - Os comandos de `usuarios.py` gravam no Supabase quando `SUPABASE_URL` e `SUPABASE_SECRET_KEY` estão definidas no terminal; senão, no arquivo local.
 
 ## Como o painel grava
-Página, catálogo de ações e traçado dos trechos vão para o Git (dados públicos dos estudos). Comprovações, validações, ajustes e sínteses são gravados pelo servidor (`/enquadramento/api/...`, com CSRF no cabeçalho `X-CSRF`), com as regras de `pee.py`: autor, datas e validador vêm do servidor; anexos só PDF/imagem, tipo conferido pelo conteúdo, abertos com CSP `sandbox`. Gestor: `python painel/servidor/usuarios.py gestor <usuario> sim`. A CSP da página libera o mapa-base (OpenStreetMap), o GeoServer do Sisema e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
+Página, catálogo de ações e traçado dos trechos vão para o Git (dados públicos dos estudos). Comprovações, validações, ajustes e sínteses são gravados pelo servidor (`/enquadramento/api/...`, com CSRF no cabeçalho `X-CSRF`), com as regras de `pee.py`: autor, datas e validador vêm do servidor; anexos só PDF/imagem, tipo conferido pelo conteúdo, abertos com CSP `sandbox`. Gestor: `python painel/servidor/usuarios.py gestor <usuario> sim`. A CSP da página libera o GeoServer do Sisema (mapa-base e classes) e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
 
 ## Variáveis de ambiente
 | Variável | Para quê | Padrão |

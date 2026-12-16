@@ -16,8 +16,8 @@ Painel dos PEEs (/enquadramento): acompanhamento das ações dos Programas de Ef
 com o mapa dos trechos da DO1. Página (enquadramento.html), catálogo de ações (enquadramento_catalogo.json) e
 traçado dos trechos (enquadramento_mapa_DO1.json, de enquadramento/build_mapa_enquadramento.py) vão para o Git:
 são dados públicos dos estudos. Comprovações, validações, ajustes e anexos são gravados pelo servidor
-(/enquadramento/api/...), com as regras de pee.py. O mapa-base (OpenStreetMap), a camada de classes
-(GeoServer do Sisema) e o Leaflet (unpkg, com SRI) vêm da internet.
+(/enquadramento/api/...), com as regras de pee.py. O mapa-base e a camada de classes (GeoServer do Sisema)
+e o Leaflet (unpkg, com SRI) vêm da internet.
 
 Rodar localmente:  python painel/servidor/app.py   ->  http://127.0.0.1:8080
 """
@@ -43,8 +43,8 @@ CAT = pee.Catalogo(ENQ_CATALOGO)
 ANEXO_MAX = int(float(os.environ.get("PAINEL_ANEXO_MAX_MB", "4" if os.environ.get("VERCEL") else "32")) * 1024 * 1024)
 # o que o mapa busca fora do servidor (somado à CSP só na página /enquadramento)
 ENQ_ESTILOS = "https://unpkg.com"
-# mapa-base do OpenStreetMap: os pedidos de mapa levam a origem do painel (Referer), como exige a política de uso do OSM
-ENQ_IMAGENS = "https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com"
+# mapa-base e camada de classes: GeoServer do Sisema (IDE); ícones do Leaflet: unpkg
+ENQ_IMAGENS = "https://geoserver.meioambiente.mg.gov.br https://unpkg.com"
 HORAS = float(os.environ.get("PAINEL_SESSAO_HORAS", "8"))
 INATIVIDADE = float(os.environ.get("PAINEL_INATIVIDADE_MIN", "30")) * 60
 ST = armazenamento.criar()

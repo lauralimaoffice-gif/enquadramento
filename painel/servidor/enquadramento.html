@@ -123,7 +123,7 @@ footer.site.foot,footer.site.foot .mut{color:#272833}
 <style>
 #mapSec .mg{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(16px,2.4vw,32px);align-items:start}
 @media(max-width:900px){#mapSec .mg{grid-template-columns:minmax(0,1fr)}}
-#mapa{height:min(68vh,600px);min-height:380px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+#mapa{height:min(68vh,600px);min-height:380px;border:1px solid var(--line);border-radius:8px;background:#E3E8EB}
 .mleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:8px 0 0}
 .mleg i{display:inline-block;width:22px;height:6px;border-radius:3px;vertical-align:middle;margin-right:6px;border:1px solid rgba(0,0,0,.25)}
 .mtools{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin:10px 0}
@@ -562,7 +562,33 @@ const SRV={
    com carga), com a mesma ponderação do painel. Sem comprovação validada ou sem ação no PEE: 0%, não efetivado. */
 const FX=[[0,0,'#d03b3b','0% · não efetivado'],[.0001,.25,'#9FCDFB','1 a 24%'],[.25,.5,'#5a95b8','25 a 49%'],[.5,.75,'#2c668c','50 a 74%'],[.75,1,'#12304a','75 a 99%'],[1,1.01,'#0a7d0a','100% · efetivado']];
 const corDe=v=>(v<=0?FX[0]:v>=1?FX[5]:FX.find(f=>v>=f[0]&&v<f[1])||FX[0])[2];
-const MAPAS={};let MB=null,LMAP=null,LCAMADAS={},LCONT=null,LWMS=null,MSEL=null;
+/* mapa-base: camadas de referência do GeoServer do Sisema (IDE), com estilo próprio enviado no pedido (SLD).
+   Limite de MG, municípios, massas d'água, rios principais da bacia aberta (ottotrechos, por área de drenagem),
+   rodovias e sedes municipais. Uma bacia por vez: o pedido com todas passa do tamanho que o servidor aceita. */
+const SISEMA_WMS='https://geoserver.meioambiente.mg.gov.br/IDE/wms';
+function sldBase(bacia){
+  const p=(k,v)=>`<CssParameter name="${k}">${v}</CssParameter>`,esc_=s=>`<MaxScaleDenominator>${s}</MaxScaleDenominator>`;
+  const cmp=(op,v)=>`<ogc:${op}><ogc:PropertyName>nuareamont</ogc:PropertyName><ogc:Literal>${v}</ogc:Literal></ogc:${op}>`;
+  const entre=(a,b)=>`<ogc:Filter><ogc:And>${cmp('PropertyIsGreaterThan',a)}${cmp('PropertyIsLessThanOrEqualTo',b)}</ogc:And></ogc:Filter>`;
+  const linha=(cor,w)=>`<LineSymbolizer><Stroke>${p('stroke',cor)}${p('stroke-width',w)}</Stroke></LineSymbolizer>`;
+  const camada=(n,regras)=>`<NamedLayer><Name>${n}</Name><UserStyle><FeatureTypeStyle>${regras}</FeatureTypeStyle></UserStyle></NamedLayer>`;
+  const c=[
+    camada('ide_1101_mg_unidade_federacao_pol',`<Rule><PolygonSymbolizer><Fill>${p('fill','#F7F5EF')}</Fill></PolygonSymbolizer></Rule>`),
+    camada('ide_1103_mg_municipios_pol',`<Rule>${esc_(3e6)}${linha('#C9C3B6',.6)}</Rule>`),
+    camada('ide_0103_mg_massa_dagua_bho_pol',`<Rule><PolygonSymbolizer><Fill>${p('fill','#A9D3E6')}</Fill><Stroke>${p('stroke','#7FB6D1')}${p('stroke-width',.4)}</Stroke></PolygonSymbolizer></Rule>`)];
+  if(/^[a-z]{2}$/.test(bacia))c.push(camada(`ide_0101_${bacia}_hidro_otto_lin`,
+    `<Rule><ogc:Filter>${cmp('PropertyIsGreaterThan',2000)}</ogc:Filter>${linha('#5B9FC4',1.6)}</Rule>`+
+    `<Rule>${entre(200,2000)}${esc_(1.5e6)}${linha('#8CBFD9',.9)}</Rule>`+
+    `<Rule>${entre(20,200)}${esc_(2.5e5)}${linha('#A9D3E6',.6)}</Rule>`));
+  c.push(camada('ide_0401_mg_rodovias_lin',`<Rule>${linha('#D9A86C',1)}</Rule>`),
+    camada('ide_0902_mg_sede_municipal_pto',`<Rule>${esc_(1.5e6)}<PointSymbolizer><Graphic><Mark><WellKnownName>circle</WellKnownName><Fill>${p('fill','#FFFFFF')}</Fill><Stroke>${p('stroke','#323332')}${p('stroke-width',1)}</Stroke></Mark><Size>5</Size></Graphic></PointSymbolizer>`+
+      `<TextSymbolizer><Label><ogc:PropertyName>nm_mun</ogc:PropertyName></Label><Font>${p('font-family','SansSerif')}${p('font-size',11)}</Font><LabelPlacement><PointPlacement><AnchorPoint><AnchorPointX>0.5</AnchorPointX><AnchorPointY>0</AnchorPointY></AnchorPoint><Displacement><DisplacementX>0</DisplacementX><DisplacementY>5</DisplacementY></Displacement></PointPlacement></LabelPlacement><Halo><Radius>1.5</Radius><Fill>${p('fill','#FFFFFF')}</Fill></Halo><Fill>${p('fill','#323332')}</Fill></TextSymbolizer></Rule>`));
+  return{camadas:[...c.join('').matchAll(/<NamedLayer><Name>([^<]+)</g)].map(m=>m[1]).join(','),
+    sld:`<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld" xmlns:ogc="http://www.opengis.net/ogc">${c.join('')}</StyledLayerDescriptor>`}}
+function mapaBase(bacia){const s=sldBase(bacia);
+  return L.tileLayer.wms(SISEMA_WMS,{layers:s.camadas,styles:'',sld_body:s.sld,format:'image/png',transparent:true,version:'1.1.1',tileSize:512,maxZoom:18,
+    attribution:'Mapa-base: <a href="https://idesisema.meioambiente.mg.gov.br/">IDE-Sisema</a> (limites, hidrografia, rodovias e sedes municipais)'})}
+const MAPAS={};let MB=null,LMAP=null,LCAMADAS={},LCONT=null,LWMS=null,LBASE=null,MSEL=null;
 function acoesDoTrecho(b,t){return C.acoes.filter(a=>a.b===b&&(a.tr||[]).includes(t))}
 function avTrecho(b,t){const L=acoesDoTrecho(b,t);return{L,re:L.length?avg(L,a=>nota(a)):0,de:L.length?avg(L,a=>notaD(a)):0,pr:L.length?avg(L,a=>esp(a,Y)):0}}
 async function carregarMapa(b){if(b in MAPAS)return MAPAS[b];MAPAS[b]=null;
@@ -574,7 +600,8 @@ function mapa(){const sec=$('#mapSec');if(!B){sec.hidden=true;return}
   sec.hidden=false;if(MB!==B)montarMapa(M);else pintarMapa();if(MSEL)detalheTrecho(MSEL)}
 function montarMapa(M){MB=B;MSEL=null;
   if(!LMAP){LMAP=L.map('mapa',{keyboard:true,preferCanvas:false});
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(LMAP)}
+  }
+  if(LBASE)LMAP.removeLayer(LBASE);LBASE=mapaBase(B.slice(0,2).toLowerCase()).addTo(LMAP);
   for(const c of Object.values(LCAMADAS)){LMAP.removeLayer(c.casing);LMAP.removeLayer(c.linha);LMAP.removeLayer(c.hit)}LCAMADAS={};
   if(LCONT)LMAP.removeLayer(LCONT);if(LWMS){LMAP.removeLayer(LWMS);$('#mWms').checked=false;$('#legwms').hidden=true}
   LWMS=L.tileLayer.wms(M.wms.url,{layers:M.wms.camada,format:'image/png',transparent:true,opacity:.55,attribution:'Enquadramento: IDE-Sisema'});
