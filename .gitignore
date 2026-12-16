@@ -1,6 +1,5 @@
-# dados locais: cache do PDF/GeoServer e planilha de status
+# dados locais: cache do PDF/GeoServer
 .cache/
-acoes_*.xlsx
 __pycache__/
 *.pyc
 .venv/
