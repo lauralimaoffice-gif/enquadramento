@@ -13,12 +13,6 @@
 !/.github/
 !/CONTRIBUTING.md
 
-# mapa de efetivação do enquadramento (DO1): gerador, template, guia, planilha de status e mapa gerado
-!/build_mapa_enquadramento.py
-!/template.html
-!/GUIA_ENQUADRAMENTO.md
-!/acoes_DO1.xlsx
-!/Mapa_Enquadramento_DO1.html
 
 # painel: gerador, template, logotipos e servidor com login
 !/painel/
@@ -38,6 +32,15 @@
 !/disponibilidade/template.html
 !/disponibilidade/GUIA_DISPONIBILIDADE.md
 
+# mapa de efetivação do enquadramento (DO1): gerador, template, guia e planilha de status
+# (o mapa gerado fica em painel/servidor/enquadramento.html; dados públicos do PEE)
+!/enquadramento/
+/enquadramento/*
+!/enquadramento/build_mapa_enquadramento.py
+!/enquadramento/template.html
+!/enquadramento/GUIA_ENQUADRAMENTO.md
+!/enquadramento/acoes_DO1.xlsx
+
 # pipeline de padronização (só os scripts)
 !/docs/
 /docs/*
@@ -48,7 +51,7 @@
 
 # trava final: mesmo dentro das pastas permitidas, estes nunca sobem
 *.xlsx
-!/acoes_DO1.xlsx
+!/enquadramento/acoes_DO1.xlsx
 *.xls
 *.csv
 *.pdf

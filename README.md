@@ -19,8 +19,7 @@ pelo Decreto Estadual nº 47.383/2018. Identidade visual do Igam. Acesso só com
 | `painel/servidor/` | servidor Flask com login, troca de senha obrigatória no 1º acesso e gestão de usuários |
 | `painel/GUIA_DO_PAINEL.md` · `painel/servidor/LEIA-ME.md` | guias de uso e administração |
 | `disponibilidade/` | gerador e template do Painel de Disponibilidade Hídrica |
-| `build_mapa_enquadramento.py` · `template.html` · `GUIA_ENQUADRAMENTO.md` | Mapa de Efetivação do Enquadramento da DO1 (Rio Piranga) — ver o guia |
-| `acoes_DO1.xlsx` · `Mapa_Enquadramento_DO1.html` | planilha de status das ações e mapa gerado (versionados de propósito; dados públicos do PEE) |
+| `enquadramento/` | gerador, template, guia e planilha de status do Mapa de Efetivação do Enquadramento da DO1 (Rio Piranga); a página gerada vai para `painel/servidor/enquadramento.html` e abre em `/enquadramento` |
 
 ## Rodar localmente
 ```
@@ -64,6 +63,7 @@ navegador ──HTTPS──> Vercel (index.py → Flask) ──sb_secret──> 
    python painel/servidor/publicar_supabase.py dados
    python disponibilidade/build_disponibilidade.py "<Relatorio_Regularizacao_de_Usos_dd_mm_aaaa.xlsx>"
    python painel/servidor/publicar_supabase.py disponibilidade
+   python enquadramento/build_mapa_enquadramento.py "<pasta com o Tomo II da DO1>"   # gera painel/servidor/enquadramento.html (commit + push)
    python painel/servidor/publicar_supabase.py usuarios
    python painel/servidor/publicar_supabase.py verificar
    ```
@@ -73,4 +73,5 @@ navegador ──HTTPS──> Vercel (index.py → Flask) ──sb_secret──> 
    Sem elas o servidor se recusa a subir (de propósito).
 5. **Atualizar os dados depois:** `build_painel.py` + `publicar_supabase.py dados` (Corpo Receptor) e
    `build_disponibilidade.py` + `publicar_supabase.py disponibilidade` (Disponibilidade Hídrica). Não precisa novo deploy.
+   Mapa do enquadramento: `build_mapa_enquadramento.py` e commit de `painel/servidor/enquadramento.html` (os dados vão na página; publica com o deploy).
 6. **Usuários depois:** com as variáveis do passo 2 no terminal, `usuarios.py` grava direto no Supabase.

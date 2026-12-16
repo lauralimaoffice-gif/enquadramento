@@ -15,7 +15,10 @@ Fontes:
   - Andamento das ações: planilha acoes_DO1.xlsx (criada aqui na 1ª vez; você preenche a coluna status).
 
 Percentual de efetivação de um trecho = ações concluídas ÷ ações previstas no PEE para os municípios que contribuem
-com carga para o trecho (fichas-resumo por trecho). Fora do Git: o cache, a planilha de status e o HTML gerado.
+com carga para o trecho (fichas-resumo por trecho). Fora do Git: só o cache.
+
+Saída padrão: painel/servidor/enquadramento.html, a página que o servidor do painel mostra em /enquadramento
+(com o mesmo login). Os dados do PEE são públicos e vão embutidos na página.
 """
 import sys, os, re, json, math, subprocess, unicodedata, datetime as dt, collections, time
 import requests
@@ -25,7 +28,7 @@ ROOT = os.path.dirname(HERE)
 if len(sys.argv) < 2:
     sys.exit(__doc__)
 PASTA = sys.argv[1]
-OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "Mapa_Enquadramento_DO1.html")
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "painel", "servidor", "enquadramento.html")
 TPL = os.path.join(HERE, "template.html")
 LOGO = os.path.join(ROOT, "painel", "assets", "igam-logo.svg")
 CACHE = os.path.join(HERE, ".cache")
@@ -298,7 +301,7 @@ tst(sum(len(m["acoes"]) for m in D["municipios"].values()) == len(linhas_acao), 
 raw = json.dumps(D, ensure_ascii=False, separators=(",", ":"))
 tst("</script" not in raw.lower(), "dados sem '</script' (não quebram a página)")
 html = open(TPL, encoding="utf-8").read()
-tst(html.count("/*__DADOS__*/null") == 1, "marcador de dados no template")
+tst(html.count("/*__DADOS__*/null") == 1 and "<!--__SESSAO__-->" in html, "marcadores de dados e de sessão no template")
 logo = open(LOGO, encoding="utf-8").read() if os.path.exists(LOGO) else ""
 html = html.replace("/*__DADOS__*/null", raw).replace("<!--__LOGO__-->", logo)
 open(OUT, "w", encoding="utf-8").write(html)

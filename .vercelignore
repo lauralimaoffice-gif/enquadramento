@@ -21,8 +21,5 @@ Painel_*.html
 *.csv
 .venv/
 .claude/
-# mapa do enquadramento: página estática, não vai para o servidor
-/build_mapa_enquadramento.py
-/template.html
-/Mapa_Enquadramento_*.html
-/.cache/
+# mapa do enquadramento: só a página gerada (painel/servidor/enquadramento.html) vai para o deploy
+enquadramento/

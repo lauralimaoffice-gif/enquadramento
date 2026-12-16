@@ -17,6 +17,10 @@ Painel de Disponibilidade Hídrica (/disponibilidade): a página vai sem dados; 
 navegador baixa os dados compactados em partes (/disponibilidade/dados), do arquivo
 instance/disponibilidade_dados.json.gz ou, online, da tabela disponibilidade_partes do Supabase.
 
+Mapa de Efetivação do Enquadramento (/enquadramento): página gerada por enquadramento/build_mapa_enquadramento.py
+(enquadramento.html, vai para o Git). Os dados do PEE são públicos e vão embutidos, mas a página só abre com login.
+O mapa-base (OpenStreetMap), a camada de classes (GeoServer do Sisema) e o Leaflet (unpkg, com SRI) vêm da internet.
+
 Rodar localmente:  python painel/servidor/app.py   ->  http://127.0.0.1:8080
 """
 import os, re, sys, secrets, time, hashlib, datetime as dt
@@ -34,6 +38,11 @@ NA_VERCEL = bool(os.environ.get("VERCEL"))
 TEMPLATE_PAINEL = os.environ.get("PAINEL_TEMPLATE", os.path.join(BASE, "painel_sem_dados.html"))
 # Painel de Disponibilidade Hídrica: página sem dados (gerada por disponibilidade/build_disponibilidade.py, vai para o Git)
 DISP_TEMPLATE = os.environ.get("PAINEL_DISP_TEMPLATE", os.path.join(BASE, "disponibilidade_sem_dados.html"))
+# Mapa de Efetivação do Enquadramento (gerado por enquadramento/build_mapa_enquadramento.py, vai para o Git)
+ENQ_TEMPLATE = os.environ.get("PAINEL_ENQ_TEMPLATE", os.path.join(BASE, "enquadramento.html"))
+# o que o mapa busca fora do servidor (somado à CSP só na página /enquadramento)
+ENQ_ESTILOS = "https://unpkg.com"
+ENQ_IMAGENS = "https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com"
 VERSAO_OK = re.compile(r"[0-9a-f]{32}")
 HORAS = float(os.environ.get("PAINEL_SESSAO_HORAS", "8"))
 INATIVIDADE = float(os.environ.get("PAINEL_INATIVIDADE_MIN", "30")) * 60
@@ -176,26 +185,43 @@ def tem_disponibilidade():
     caminho = getattr(ST, "disp_path", None)
     return os.path.exists(caminho) if caminho else True
 
-_cache_disp = {"mtime": None, "html": None}
+def tem_enquadramento():
+    return os.path.exists(ENQ_TEMPLATE)
+
+_caches = {}
+
+def ler_pagina(caminho):
+    """Conteúdo do arquivo, relido só quando ele muda."""
+    m = os.path.getmtime(caminho)
+    c = _caches.get(caminho)
+    if not c or c[0] != m:
+        with open(caminho, encoding="utf-8") as f:
+            c = _caches[caminho] = (m, f.read())
+    return c[1]
 
 def disponibilidade_html():
-    m = os.path.getmtime(DISP_TEMPLATE)
-    if _cache_disp["mtime"] != m:
-        with open(DISP_TEMPLATE, encoding="utf-8") as f:
-            _cache_disp["html"] = f.read()
-        _cache_disp["mtime"] = m
-    return _cache_disp["html"]
+    return ler_pagina(DISP_TEMPLATE)
+
+def enquadramento_html():
+    return ler_pagina(ENQ_TEMPLATE)
+
+def outros_paineis(atual):
+    """Links para os painéis disponíveis neste servidor, menos o que está aberto."""
+    todos = [("/", "Efluente e corpo receptor", tem_corpo_receptor),
+             ("/disponibilidade", "Disponibilidade hídrica", tem_disponibilidade),
+             ("/enquadramento", "Efetivação do enquadramento", tem_enquadramento)]
+    return [(href, nome) for href, nome, tem in todos if href != atual and tem()]
 
 def logado_para_dados():
     """Para as rotas de dados (chamadas pelo navegador): usuário logado e sem troca de senha pendente."""
     u, reg = usuario_logado()
     return bool(u and not reg.get("trocar_senha"))
 
-def barra_sessao(u, reg, outro=None):
-    """Nome do usuário, link para o outro painel (se houver), Trocar senha e Sair."""
+def barra_sessao(u, reg, outros=()):
+    """Nome do usuário, links para os outros painéis, Trocar senha e Sair."""
     nome = escape(reg.get("nome") or u)
-    link = f'<a href="{outro[0]}">{escape(outro[1])}</a>' if outro else ""
-    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome}</span>{link}<a href="/trocar-senha">Trocar senha</a>'
+    links = "".join(f'<a href="{href}">{escape(rotulo)}</a>' for href, rotulo in outros)
+    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome}</span>{links}<a href="/trocar-senha">Trocar senha</a>'
             f'<form method="post" action="/sair"><input type="hidden" name="csrf" value="{escape(csrf_token())}">'
             f'<button class="btn" type="submit">Sair</button></form></nav>')
 
@@ -299,10 +325,12 @@ def painel():
     if resp:
         return resp
     u, reg = ok
-    if not tem_corpo_receptor() and tem_disponibilidade():   # só o painel de disponibilidade está aqui
-        return redirect(url_for("disponibilidade"))
-    outro = ("/disponibilidade", "Disponibilidade hídrica") if tem_disponibilidade() else None
-    html = painel_html().replace("<!--__SESSAO__-->", barra_sessao(u, reg, outro), 1)
+    if not tem_corpo_receptor():   # sem dados do corpo receptor aqui: abre o primeiro outro painel que houver
+        if tem_disponibilidade():
+            return redirect(url_for("disponibilidade"))
+        if tem_enquadramento():
+            return redirect(url_for("enquadramento"))
+    html = painel_html().replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/")), 1)
     return Response(html, mimetype="text/html")
 
 @app.get("/disponibilidade")
@@ -314,8 +342,7 @@ def disponibilidade():
     if not tem_disponibilidade():
         return Response("Painel de disponibilidade ainda não gerado neste servidor "
                         "(rode disponibilidade/build_disponibilidade.py).", status=503, mimetype="text/plain")
-    outro = ("/", "Efluente e corpo receptor") if tem_corpo_receptor() else None
-    html = com_nonce(disponibilidade_html(), 2).replace("<!--__SESSAO__-->", barra_sessao(u, reg, outro), 1)
+    html = com_nonce(disponibilidade_html(), 2).replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/disponibilidade")), 1)
     g.connect = "'self'"     # esta página baixa os dados do próprio servidor
     return Response(html, mimetype="text/html")
 
@@ -339,6 +366,20 @@ def disponibilidade_parte(versao, n):
         abort(404)   # versão trocada no meio do download: o navegador recomeça
     return Response(b, mimetype="application/octet-stream")
 
+@app.get("/enquadramento")
+def enquadramento():
+    ok, resp = exigir_login()
+    if resp:
+        return resp
+    u, reg = ok
+    if not tem_enquadramento():
+        return Response("Mapa do enquadramento ainda não gerado neste servidor "
+                        "(rode enquadramento/build_mapa_enquadramento.py).", status=503, mimetype="text/plain")
+    # 2 scripts: o Leaflet (unpkg, com SRI) e o do mapa
+    html = com_nonce(enquadramento_html(), 2).replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/enquadramento")), 1)
+    g.estilos, g.imagens = ENQ_ESTILOS, ENQ_IMAGENS
+    return Response(html, mimetype="text/html")
+
 @app.get("/saude")
 def saude():
     return "ok"
@@ -347,6 +388,11 @@ def saude():
 def gerar_nonce():
     g.nonce = secrets.token_urlsafe(18)
 
+def _extra(nome):
+    """Origens a mais na CSP, só para a página que pediu (g.estilos / g.imagens)."""
+    v = getattr(g, nome, None)
+    return " " + v if v else ""
+
 @app.after_request
 def cabecalhos(resp):
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -354,8 +400,8 @@ def cabecalhos(resp):
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Cache-Control"] = "no-store"
     resp.headers["Content-Security-Policy"] = (
-        f"default-src 'none'; script-src 'nonce-{getattr(g, 'nonce', None) or secrets.token_urlsafe(18)}'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
-        f"font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src {getattr(g, 'connect', None) or "'none'"}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+        f"default-src 'none'; script-src 'nonce-{getattr(g, 'nonce', None) or secrets.token_urlsafe(18)}'; style-src 'unsafe-inline' https://fonts.googleapis.com{_extra('estilos')}; "
+        f"font-src https://fonts.gstatic.com; img-src 'self' data:{_extra('imagens')}; connect-src {getattr(g, 'connect', None) or "'none'"}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
     if app.config["SESSION_COOKIE_SECURE"]:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     return resp

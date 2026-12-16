@@ -27,6 +27,10 @@ DISP_GZ = gzip.compress(json.dumps({"ficticio": secrets.token_urlsafe(2600)}).en
 os.environ["PAINEL_DISP_PARTE"] = "1000"
 os.environ["PAINEL_DISP_DADOS"] = os.path.join(tmp, "disp.json.gz")
 open(os.environ["PAINEL_DISP_DADOS"], "wb").write(DISP_GZ)
+# mapa do enquadramento fictício: página com dados públicos embutidos, aberta só com login
+os.environ["PAINEL_ENQ_TEMPLATE"] = os.path.join(tmp, "enq.html")
+open(os.environ["PAINEL_ENQ_TEMPLATE"], "w", encoding="utf-8").write(
+    '<html><header><!--__SESSAO__--></header><script src="https://unpkg.com/leaflet.js"></script><script>ENQ_FICTICIO</script></html>')
 os.environ["PAINEL_SECRET_KEY"] = secrets.token_hex(32)
 os.environ["PAINEL_SENHA_STDIN"] = "1"
 senha = secrets.token_urlsafe(18)          # senha de teste gerada; nunca impressa
@@ -231,6 +235,22 @@ if MODO == "supabase":
     ok("chave pública: tabela de disponibilidade sem acesso (RLS na migração)",
        "disponibilidade_partes enable row level security" in open(os.path.join(os.path.dirname(SRV), "..", "supabase", "migrations", "20261215120000_disponibilidade_partes.sql"), encoding="utf-8").read())
 
+# ---------------- mapa do enquadramento: mesmo login ----------------
+r = A.app.test_client().get("/enquadramento")
+ok("enquadramento sem login vai para o login", r.status_code == 302 and "/login" in r.headers["Location"])
+r = c6.get("/enquadramento"); b = r.get_data(as_text=True)
+ok("enquadramento abre logado, com Sair e links para os outros dois painéis",
+   r.status_code == 200 and "ENQ_FICTICIO" in b and "/sair" in b and 'href="/"' in b and 'href="/disponibilidade"' in b and 'href="/enquadramento"' not in b)
+ok("página do enquadramento com nonce nos dois scripts (Leaflet e mapa)", len(re.findall(r'<script nonce="[^"]+"', b)) == 2)
+csp = r.headers.get("Content-Security-Policy", "")
+ok("CSP do mapa libera só o mapa-base, o GeoServer e o Leaflet, e não busca dados (connect-src 'none')",
+   "img-src 'self' data: https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com;" in csp
+   and "https://unpkg.com;" in csp.split("style-src")[1] and "connect-src 'none'" in csp and "frame-ancestors 'none'" in csp)
+ok("os outros painéis não ganham as origens do mapa", "openstreetmap" not in c6.get("/").headers.get("Content-Security-Policy", "")
+   and "openstreetmap" not in c6.get("/disponibilidade").headers.get("Content-Security-Policy", ""))
+ok("painel principal e disponibilidade mostram link para o enquadramento",
+   'href="/enquadramento"' in c6.get("/").get_data(as_text=True) and 'href="/enquadramento"' in c6.get("/disponibilidade").get_data(as_text=True))
+
 # ---------------- cookie copiado antes de sair não vale mais ----------------
 cookie = c6.get_cookie("painel_sessao").value
 body = c6.get("/").get_data(as_text=True); t = re.search(r'name="csrf" value="([^"]+)"', body).group(1)
@@ -238,6 +258,7 @@ c6.post("/sair", data={"csrf": t})
 c8 = A.app.test_client(); c8.set_cookie("painel_sessao", cookie)
 ok("cookie copiado antes do Sair não abre o painel", c8.get("/").status_code == 302)
 ok("cookie copiado antes do Sair não baixa dados de disponibilidade", c8.get("/disponibilidade/dados").status_code == 401)
+ok("cookie copiado antes do Sair não abre o mapa do enquadramento", c8.get("/enquadramento").status_code == 302)
 _code, _out = cli("resetar", "fulana.teste@meioambiente.mg.gov.br")
 _nova = (re.search(r"Nova senha inicial: (\S+)", _out) or [None, ""])[1]
 U = A.ST.listar_usuarios()

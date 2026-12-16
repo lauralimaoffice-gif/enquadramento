@@ -27,6 +27,9 @@ header.top .titulo{border-left:1px solid var(--border);padding-left:18px;min-wid
 header.top h1{font-size:19px;margin:0;font-weight:700;color:var(--igam-azul-1);line-height:1.25}
 header.top .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
 .spacer{flex:1}
+.sessao{display:inline-flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+.sessao form{margin:0}
+.sessao a{color:var(--accent);font-size:12.5px}
 .btn{border:1px solid var(--igam-azul-1h);background:var(--surface);border-radius:46px;padding:5px 13px;cursor:pointer;color:var(--igam-azul-1);font-weight:500;font-size:13px}
 .btn:hover{background:var(--accent-soft)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
@@ -103,6 +106,7 @@ details.met summary{cursor:pointer;color:var(--accent);font-weight:600}
     <div class="sub" id="sub"></div>
   </div>
   <div class="spacer"></div>
+  <!--__SESSAO__-->
   <button class="btn" id="exportar" type="button">Exportar andamento (CSV)</button>
   <button class="btn" id="desfazer" type="button" hidden>Desfazer alterações deste navegador</button>
 </header>

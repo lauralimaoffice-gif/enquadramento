@@ -12,18 +12,22 @@ Mapa interativo dos 61 trechos do Programa de Efetivação do Enquadramento (PEE
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python.exe build_mapa_enquadramento.py "C:\Enq_Igam\Docs_Base\Enquadramentos_2026\DOCE\DO1"
+.venv\Scripts\python.exe enquadramento\build_mapa_enquadramento.py "C:\Enq_Igam\Docs_Base\Enquadramentos_2026\DOCE\DO1"
 ```
 
 Precisa de internet (GeoServer do Sisema) e do `pdftotext` (vem com o Git para Windows, em `C:\Program Files\Git\ucrt64\bin`; ponha essa pasta no PATH).
-Na primeira vez, baixa a geometria e cria `acoes_DO1.xlsx`. As outras vezes usam o cache (`.cache`);
+Na primeira vez, baixa a geometria e cria `enquadramento\acoes_DO1.xlsx`. As outras vezes usam o cache (`enquadramento\.cache`);
 apague essa pasta para ler o PDF e o GeoServer de novo.
 
-Resultado: `Mapa_Enquadramento_DO1.html`. Abra pelo navegador. O mapa-base e a camada de classes vêm da internet.
+Resultado: `painel\servidor\enquadramento.html`. É a página que o servidor do painel mostra em **/enquadramento**, com o mesmo
+login dos outros painéis e links entre eles no topo. O mapa-base, a camada de classes e o Leaflet vêm da internet.
+
+Para ver no computador: `python painel\servidor\app.py` e abra http://127.0.0.1:8080/enquadramento.
+Online: faça commit de `painel/servidor/enquadramento.html` e envie; a Vercel publica junto com o servidor.
 
 ## Informar o andamento das ações
 
-1. Abra `acoes_DO1.xlsx` e preencha a coluna **status** (lista: Não informado, Não iniciada, Em andamento, Concluída),
+1. Abra `enquadramento\acoes_DO1.xlsx` e preencha a coluna **status** (lista: Não informado, Não iniciada, Em andamento, Concluída),
    com data, fonte da informação e observação.
 2. Rode o gerador de novo. O mapa recalcula os percentuais.
 
@@ -42,4 +46,4 @@ No próprio mapa também é possível mudar o status. A mudança fica só naquel
 
 ## Dados fora do Git
 
-Só o cache fica fora do repositório (veja `.gitignore`). A planilha de status (`acoes_DO1.xlsx`) e o mapa gerado (`Mapa_Enquadramento_DO1.html`) são versionados junto com o gerador, o template e este guia: depois de atualizar a planilha e gerar o mapa de novo, faça commit dos dois.
+Só o cache fica fora do repositório (veja `.gitignore`). A planilha de status (`enquadramento/acoes_DO1.xlsx`) e o mapa gerado (`painel/servidor/enquadramento.html`) são versionados: depois de atualizar a planilha e gerar o mapa de novo, faça commit dos dois. Os dados vêm do estudo público do PEE.

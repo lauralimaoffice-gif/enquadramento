@@ -45,7 +45,7 @@ jobs:
           EOF
       - name: Nenhum arquivo de dados ou segredo no repositório
         run: |
-          if git ls-files | grep -vx 'acoes_DO1.xlsx' | grep -Ei '\.(xlsx|xls|csv|pdf)$|usuarios.*\.json$|secret_key$|(^|/)\.env$|Painel_(Efluente|Disponibilidade)|\.pkl$|\.json\.gz$'; then
+          if git ls-files | grep -vx 'enquadramento/acoes_DO1.xlsx' | grep -Ei '\.(xlsx|xls|csv|pdf)$|usuarios.*\.json$|secret_key$|(^|/)\.env$|Painel_(Efluente|Disponibilidade)|\.pkl$|\.json\.gz$'; then
             echo "Arquivo proibido versionado (dados ou segredo)."; exit 1
           fi
           echo "ok: sem dados nem segredos"
