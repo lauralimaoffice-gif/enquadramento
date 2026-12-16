@@ -1,9 +1,69 @@
-# dados locais: cache do PDF/GeoServer
-.cache/
-__pycache__/
-*.pyc
-.venv/
+# Lista de PERMISSÃO: tudo fica fora do repositório, exceto o código listado abaixo.
+# Dados do Igam (planilhas, painel gerado, relatórios) e segredos nunca são versionados.
+/*
+!/.gitignore
+!/README.md
+!/index.py
+!/requirements.txt
+!/.env.example
+!/.vercelignore
+!/vercel.json
+!/supabase/
+!/tests/
+!/.github/
+!/CONTRIBUTING.md
 
-# painel do IGAM: usuários, dados e chaves locais nunca vão para o Git
-painel/servidor/instance/
+# mapa de efetivação do enquadramento (DO1): gerador, template, guia, planilha de status e mapa gerado
+!/build_mapa_enquadramento.py
+!/template.html
+!/GUIA_ENQUADRAMENTO.md
+!/acoes_DO1.xlsx
+!/Mapa_Enquadramento_DO1.html
+
+# painel: gerador, template, logotipos e servidor com login
+!/painel/
+/painel/*
+!/painel/build_painel.py
+!/painel/template.html
+!/painel/GUIA_DO_PAINEL.md
+!/painel/assets/
+!/painel/servidor/
+/painel/servidor/instance/
+/painel/servidor/__pycache__/
+
+# painel de disponibilidade hídrica: só gerador, template e guia (o HTML gerado embute os dados)
+!/disponibilidade/
+/disponibilidade/*
+!/disponibilidade/build_disponibilidade.py
+!/disponibilidade/template.html
+!/disponibilidade/GUIA_DISPONIBILIDADE.md
+
+# pipeline de padronização (só os scripts)
+!/docs/
+/docs/*
+!/docs/dados_padronizados/
+/docs/dados_padronizados/*
+!/docs/dados_padronizados/padronizar.py
+!/docs/dados_padronizados/consolidar_validado.py
+
+# trava final: mesmo dentro das pastas permitidas, estes nunca sobem
+*.xlsx
+!/acoes_DO1.xlsx
+*.xls
+*.csv
+*.pdf
+Painel_*.html
+usuarios*.json
+secret_key
 .env
+.env.*
+!/.env.example
+# o HTML SEM dados (só código e logotipos) precisa ir para a Vercel
+!/painel/servidor/painel_sem_dados.html
+!/painel/servidor/disponibilidade_sem_dados.html
+__pycache__/
+.vercel/
+*.pyc
+# arquivos locais da CLI do Supabase (supabase link)
+supabase/.temp/
+

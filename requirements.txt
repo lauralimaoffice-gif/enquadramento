@@ -1,2 +1,6 @@
-requests
-openpyxl
+# Dependências do servidor do painel (Vercel lê este arquivo na raiz)
+Flask==3.1.3
+Werkzeug==3.1.9
+requests==2.34.2
+# mapa do enquadramento (build_mapa_enquadramento.py)
+openpyxl==3.1.5

@@ -1,0 +1,13 @@
+# Propõe (por pull request para homologacao) atualizações de segurança das dependências e das Actions.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    target-branch: homologacao
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: homologacao
+    schedule:
+      interval: weekly
