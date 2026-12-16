@@ -1,5 +1,5 @@
 {
-  "_leia": "Agências de Bacia com login no painel dos PEEs: cada uma registra comprovações só nas bacias listadas aqui. Bacia com PEE sem agência listada: quem registra é o IGAM. Fonte inicial: entidade delegatária vigente por circunscrição hidrográfica na camada de IQA do IDE-Sisema (ide_2201_mg_indice_qualidade_agua_pto, campo ent_vigent); SF4, SM1, MU1, GD1 e GD2 aparecem lá sem agência ou 'a definir'. Para incluir uma agência ou bacia, edite este arquivo e reinicie o servidor; depois: usuarios.py agencia <usuario> <codigo>.",
+  "_leia": "Agências de Bacia com login no painel dos PEEs: cada uma registra comprovações só nas bacias listadas aqui. Bacia com PEE sem agência listada: quem registra é o IGAM. Fonte inicial: entidade delegatária vigente por circunscrição hidrográfica na camada de IQA do IDE-Sisema (ide_2201_mg_indice_qualidade_agua_pto, campo ent_vigent); SF4, SM1, MU1, GD1 e GD2 aparecem lá sem agência ou 'a definir' e, por decisão do gestor (16/12/2026), ficam com o IGAM, que registra e valida nelas. Para incluir uma agência ou bacia, edite este arquivo e reinicie o servidor; depois: usuarios.py agencia <usuario> <codigo>.",
   "agencias": {
     "agevap": {"nome": "AGEVAP – Agência de Bacia (CBHs do rio Doce)", "bacias": ["DO1", "DO2", "DO3", "DO4", "DO5", "DO6"]},
     "peixevivo": {"nome": "Agência Peixe Vivo", "bacias": ["SF2"]}
