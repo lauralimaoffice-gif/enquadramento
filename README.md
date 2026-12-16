@@ -20,7 +20,7 @@ Identidade visual do Igam. Acesso só com login.
 | `painel/servidor/enquadramento_mapa_DO1.json` | traçado dos trechos da DO1 |
 | `painel/servidor/usuarios.py` · `publicar_supabase.py` | gestão de usuários e envio dos usuários ao Supabase |
 | `painel/assets/` | logotipo do Igam |
-| `enquadramento/` | gerador do traçado (`build_mapa_enquadramento.py`) e guia do painel (`GUIA_ENQUADRAMENTO.md`) |
+| `enquadramento/` | gerador do traçado (`build_mapa_enquadramento.py`), estações (`estacoes_monitoramento.py`), guia do painel (`GUIA_ENQUADRAMENTO.md`), **guia técnico** (`GUIA_TECNICO.html`: arquitetura, tecnologias, fontes, limitações e custos) e fontes do guia do usuário (`guia_usuario/`) |
 | `painel/servidor/LEIA-ME.md` | administração do servidor e dos usuários |
 
 ## Rodar localmente

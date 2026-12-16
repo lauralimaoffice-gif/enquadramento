@@ -30,6 +30,7 @@
 !/enquadramento/estacoes_monitoramento.py
 !/enquadramento/GUIA_ENQUADRAMENTO.md
 !/enquadramento/guia_usuario/
+!/enquadramento/GUIA_TECNICO.html
 
 # trava final: mesmo dentro das pastas permitidas, estes nunca sobem
 *.xlsx

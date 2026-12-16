@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guia técnico — Painel de Acompanhamento dos PEEs (Igam)</title>
+<style>
+:root{--a1:#3E6071;--a1h:#4C778C;--a2:#61C0DF;--a3:#94C6D6;--a4:#9FCDFB;--lim:#C3E330;--gra:#323332;--ink:#272833;--mut:#5F6062;--line:#D9D9D9;--soft:#F6F6F6}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:#fff}
+.gov{background:var(--gra);color:#fff;font-size:13px;padding:8px 24px;display:flex;gap:18px;flex-wrap:wrap}
+header{border-bottom:4px solid var(--lim);background:var(--a1);color:#fff}
+header .in{max-width:1080px;margin:0 auto;padding:26px 24px 22px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+header img{height:54px;background:#fff;border-radius:6px;padding:6px 10px}
+header h1{margin:0;font-size:28px;line-height:1.2}
+header p{margin:4px 0 0;color:#DDEFF6}
+main{max-width:1080px;margin:0 auto;padding:10px 24px 60px}
+nav.toc{background:var(--soft);border-left:4px solid var(--a2);padding:12px 18px;margin:22px 0}
+nav.toc ol{columns:2;margin:6px 0 0;padding-left:20px}
+nav.toc a{color:var(--a1)}
+h2{color:var(--a1);font-size:23px;margin:40px 0 12px;padding-bottom:6px;border-bottom:3px solid var(--lim)}
+h3{color:var(--a1);font-size:18px;margin:24px 0 8px}
+a{color:#0B65AF}
+table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:14.5px}
+th{background:var(--a1);color:#fff;text-align:left;padding:8px 10px;font-weight:600}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:var(--soft)}
+td.r,th.r{text-align:right;white-space:nowrap}
+code{font:13.5px Consolas,"Cascadia Mono",monospace;background:#EEF3F5;padding:1px 5px;border-radius:3px}
+pre{background:#1f2c34;color:#eef3f5;padding:12px 14px;border-radius:6px;overflow:auto;font:13.5px/1.5 Consolas,monospace}
+.box{border-left:4px solid var(--a2);background:#EEF7FB;padding:10px 14px;margin:12px 0}
+.box.lim{border-color:var(--lim);background:#F7FBE4}.box.al{border-color:#d03b3b;background:#FDF0EF}
+.fig{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff;margin:12px 0}
+.fig svg{width:100%;height:auto;display:block}
+.cap{font-size:13.5px;color:var(--mut);margin-top:6px}
+.small{font-size:13.5px;color:var(--mut)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:3px;color:#fff;background:var(--a1)}
+.tag.est{background:#a86f00}
+footer{border-top:1px solid var(--line);margin-top:40px;padding-top:12px;font-size:13px;color:var(--mut)}
+@media print{.gov,header{-webkit-print-color-adjust:exact;print-color-adjust:exact}h2{break-after:avoid}table,.fig{break-inside:avoid}}
+</style></head><body>
+<div class="gov"><b>Governo de Minas Gerais</b><span>SISEMA · Sistema Estadual de Meio Ambiente e Recursos Hídricos</span></div>
+<header><div class="in">
+  <img src="../painel/assets/igam-logo.svg" alt="Igam — Instituto Mineiro de Gestão das Águas">
+  <div><h1>Guia técnico — Painel de Acompanhamento dos PEEs</h1>
+  <p>Arquitetura, tecnologias, fontes de dados, limitações e custo de implantação · versão de 16/12/2026</p></div>
+</div></header>
+<main>
+
+<nav class="toc"><b>Conteúdo</b><ol>
+<li><a href="#visao">Visão geral</a></li><li><a href="#arq">Arquitetura</a></li><li><a href="#tec">Tecnologias</a></li>
+<li><a href="#dados">Fontes de dados</a></li><li><a href="#seg">Segurança e regras</a></li><li><a href="#lim">Limitações de uso</a></li>
+<li><a href="#custo">Custo de implantação</a></li><li><a href="#op">Operação e manutenção</a></li><li><a href="#fontes">Referências</a></li>
+</ol></nav>
+
+<h2 id="visao">1. Visão geral</h2>
+<p>O painel é uma aplicação web com login que acompanha a execução dos Programas de Efetivação do Enquadramento (PEEs) de 12 bacias de Minas Gerais: <b>1.877 ações</b> em <b>499 trechos</b>, com custo previsto de <b>R$ 4,58 bilhões</b> nos estudos.</p>
+<p>As Agências de Bacia registram comprovações semestrais com documentos; o IGAM valida. O painel calcula o avanço previsto × realizado por ação, programa e bacia, e desenha o mapa de efetivação dos trechos.</p>
+<div class="box"><b>Situação em 16/12/2026:</b> funciona no servidor local, com dados em arquivo. O código já está preparado para a Vercel (aplicação) e o Supabase (banco), mas a publicação online ainda não foi feita. Repositório: <code>lauralimaoffice-gif/enquadramento</code>, ramo <code>main</code>.</div>
+
+<h2 id="arq">2. Arquitetura</h2>
+<p>Uma única aplicação Flask serve a página, os dados e a API. O navegador nunca fala com o banco: toda gravação passa pelo servidor, que confere login, perfil, CSRF e conteúdo.</p>
+<div class="fig">
+<svg viewBox="0 0 1000 560" xmlns="http://www.w3.org/2000/svg" font-family="Inter,Segoe UI,sans-serif" role="img" aria-label="Diagrama da arquitetura do painel">
+ <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3E6071"/></marker>
+ <marker id="mg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a8a8a"/></marker></defs>
+ <!-- faixas -->
+ <text x="20" y="28" font-size="13" font-weight="700" fill="#5F6062">USUÁRIOS</text>
+ <text x="270" y="28" font-size="13" font-weight="700" fill="#5F6062">APLICAÇÃO (Vercel ou servidor local)</text>
+ <text x="660" y="28" font-size="13" font-weight="700" fill="#5F6062">DADOS</text>
+ <!-- usuários -->
+ <rect x="20" y="50" width="200" height="74" rx="8" fill="#EEF7FB" stroke="#61C0DF" stroke-width="2"/>
+ <text x="120" y="80" text-anchor="middle" font-size="15" font-weight="700" fill="#3E6071">Agência de Bacia</text>
+ <text x="120" y="102" text-anchor="middle" font-size="12.5" fill="#272833">registra comprovações</text>
+ <rect x="20" y="140" width="200" height="74" rx="8" fill="#EEF3F5" stroke="#3E6071" stroke-width="2"/>
+ <text x="120" y="170" text-anchor="middle" font-size="15" font-weight="700" fill="#3E6071">IGAM</text>
+ <text x="120" y="192" text-anchor="middle" font-size="12.5" fill="#272833">valida · gestor do painel</text>
+ <rect x="20" y="240" width="200" height="98" rx="8" fill="#fff" stroke="#3E6071" stroke-width="1.5" stroke-dasharray="5 4"/>
+ <text x="120" y="268" text-anchor="middle" font-size="14" font-weight="700" fill="#3E6071">Navegador</text>
+ <text x="120" y="290" text-anchor="middle" font-size="12" fill="#272833">enquadramento.html</text>
+ <text x="120" y="308" text-anchor="middle" font-size="12" fill="#272833">JavaScript + Leaflet 1.9.4</text>
+ <text x="120" y="326" text-anchor="middle" font-size="12" fill="#272833">(unpkg, com SRI)</text>
+ <line x1="120" y1="124" x2="120" y2="138" stroke="#3E6071"/><line x1="120" y1="214" x2="120" y2="238" stroke="#3E6071" marker-end="url(#m)"/>
+ <!-- app -->
+ <rect x="270" y="50" width="340" height="300" rx="10" fill="#fff" stroke="#3E6071" stroke-width="2.5"/>
+ <rect x="270" y="50" width="340" height="40" rx="10" fill="#3E6071"/><rect x="270" y="78" width="340" height="12" fill="#3E6071"/>
+ <text x="440" y="76" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Flask · painel/servidor/app.py</text>
+ <g font-size="12.5" fill="#272833">
+  <text x="288" y="116"><tspan font-weight="700" fill="#3E6071">Login e sessão</tspan> — scrypt, CSRF, bloqueio por tentativas</text>
+  <text x="288" y="142"><tspan font-weight="700" fill="#3E6071">Página</tspan> — CSP com nonce, cabeçalhos de segurança</text>
+  <text x="288" y="168"><tspan font-weight="700" fill="#3E6071">/enquadramento/api</tspan> — estado, gravação, anexos</text>
+  <text x="288" y="194"><tspan font-weight="700" fill="#3E6071">pee.py</tspan> — regras: perfis, semestre, níveis,</text>
+  <text x="300" y="212">metas de ETE, Validação IGAM por ano</text>
+  <text x="288" y="238"><tspan font-weight="700" fill="#3E6071">armazenamento.py</tspan> — Arquivo (local) ou</text>
+  <text x="300" y="256">Supabase (PostgREST, chave só no servidor)</text>
+  <text x="288" y="282"><tspan font-weight="700" fill="#3E6071">Arquivos estáticos</tspan> — catálogo, traçados,</text>
+  <text x="300" y="300">agencias.json, guia do usuário (PDF)</text>
+  <text x="288" y="326"><tspan font-weight="700" fill="#3E6071">index.py</tspan> — entrada da Vercel</text>
+ </g>
+ <line x1="220" y1="290" x2="268" y2="250" stroke="#3E6071" stroke-width="2" marker-end="url(#m)" marker-start="url(#m)"/>
+ <text x="226" y="252" font-size="11" fill="#5F6062">HTTPS</text>
+ <!-- dados -->
+ <rect x="660" y="50" width="320" height="150" rx="10" fill="#F7FBE4" stroke="#7da21a" stroke-width="2"/>
+ <text x="820" y="76" text-anchor="middle" font-size="15" font-weight="700" fill="#3E6071">Supabase (PostgreSQL)</text>
+ <g font-size="12.5" fill="#272833">
+  <text x="678" y="102">usuarios — hash, perfil, agência, gestor</text>
+  <text x="678" y="124">tentativas_login — bloqueio</text>
+  <text x="678" y="146">pee_docs — registros, validações, ajustes…</text>
+  <text x="678" y="168">pee_anexos — arquivos em base64</text>
+  <text x="678" y="190" fill="#5F6062">RLS ligado; anon sem acesso</text>
+ </g>
+ <rect x="660" y="214" width="320" height="64" rx="10" fill="#fff" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="5 4"/>
+ <text x="820" y="238" text-anchor="middle" font-size="14" font-weight="700" fill="#5F6062">ou: arquivos locais (instance/)</text>
+ <text x="820" y="260" text-anchor="middle" font-size="12" fill="#5F6062">usuarios.json, pee.json, anexos/ — uso local</text>
+ <line x1="610" y1="160" x2="658" y2="125" stroke="#3E6071" stroke-width="2" marker-end="url(#m)"/>
+ <line x1="610" y1="230" x2="658" y2="246" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#mg)"/>
+ <!-- externos -->
+ <rect x="660" y="296" width="320" height="86" rx="10" fill="#EEF7FB" stroke="#61C0DF" stroke-width="2"/>
+ <text x="820" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#3E6071">GeoServer IDE-Sisema (WMS/WFS)</text>
+ <text x="820" y="342" text-anchor="middle" font-size="12" fill="#272833">mapa-base, classes do enquadramento,</text>
+ <text x="820" y="360" text-anchor="middle" font-size="12" fill="#272833">ottotrechos, estações de IQA</text>
+ <path d="M220 310 C 450 420, 560 390, 658 345" fill="none" stroke="#61C0DF" stroke-width="2" marker-end="url(#m)"/>
+ <text x="560" y="404" font-size="11.5" fill="#3E6071">imagens do mapa (WMS), direto do navegador</text>
+ <!-- geração offline -->
+ <rect x="270" y="420" width="710" height="120" rx="10" fill="#F6F6F6" stroke="#8a8a8a" stroke-width="1.5"/>
+ <text x="290" y="446" font-size="14" font-weight="700" fill="#323332">Geração e administração (fora do ar, na máquina do gestor)</text>
+ <g font-size="12.5" fill="#272833">
+  <text x="290" y="472"><tspan font-weight="700">build_mapa_enquadramento.py</tspan> — fichas do Tomo II (PDF) + WFS → traçado dos trechos</text>
+  <text x="290" y="494"><tspan font-weight="700">estacoes_monitoramento.py</tspan> — WFS do IQA → estações no traçado</text>
+  <text x="290" y="516"><tspan font-weight="700">usuarios.py</tspan> — cria usuários, senhas iniciais, perfis · <tspan font-weight="700">GitHub Actions</tspan> — testes e pip-audit</text>
+ </g>
+ <line x1="400" y1="420" x2="400" y2="352" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#mg)"/>
+ <text x="408" y="396" font-size="11" fill="#5F6062">git → deploy</text>
+ <line x1="900" y1="420" x2="900" y2="384" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#mg)"/>
+ <text x="908" y="406" font-size="11" fill="#5F6062">WFS</text>
+ <text x="20" y="420" font-size="12" fill="#5F6062" font-weight="700">Legenda</text>
+ <line x1="20" y1="440" x2="60" y2="440" stroke="#3E6071" stroke-width="2" marker-end="url(#m)"/><text x="68" y="444" font-size="11.5" fill="#272833">chamada em produção</text>
+ <line x1="20" y1="462" x2="60" y2="462" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#mg)"/><text x="68" y="466" font-size="11.5" fill="#272833">alternativa / geração</text>
+</svg>
+<div class="cap">Figura 1 — Arquitetura. O navegador só fala com o servidor do painel e, para as imagens do mapa, com o GeoServer do Sisema. A chave do Supabase fica só no servidor.</div>
+</div>
+
+<h2 id="tec">3. Tecnologias</h2>
+<table>
+<tr><th style="width:24%">Camada</th><th style="width:30%">Tecnologia</th><th>Uso no painel</th></tr>
+<tr><td>Servidor</td><td>Python 3.12 · Flask 3.1.3 · Werkzeug 3.1.9 · requests 2.34.2</td><td>Página, API, login, regras de gravação. Versões fixas em <code>requirements.txt</code>; o CI roda pip-audit e o Dependabot propõe atualizações.</td></tr>
+<tr><td>Interface</td><td>HTML, CSS e JavaScript sem framework</td><td>Um arquivo (<code>enquadramento.html</code>, 160 kB): gráficos em SVG próprio, filtros, fichas, formulários, tema escuro, impressão.</td></tr>
+<tr><td>Mapa</td><td>Leaflet 1.9.4 (unpkg, com SRI)</td><td>Traçado dos trechos, estações do IGAM, camadas WMS com estilo SLD próprio.</td></tr>
+<tr><td>Banco de dados</td><td>Supabase (PostgreSQL + PostgREST)</td><td>Usuários, tentativas de login, comprovações, validações e anexos. Migrações em <code>supabase/migrations/</code>.</td></tr>
+<tr><td>Armazenamento local</td><td>Arquivos JSON em <code>instance/</code></td><td>Mesmo comportamento, sem banco: uso local e testes.</td></tr>
+<tr><td>Hospedagem</td><td>Vercel (função Python) · <code>index.py</code>, <code>vercel.json</code></td><td>Publicação online prevista. Também roda em qualquer servidor com Python.</td></tr>
+<tr><td>Dados geográficos</td><td>GeoServer IDE-Sisema (WMS 1.1.1, WFS 1.1.0)</td><td>Mapa-base, classes do enquadramento, ottotrechos e estações de IQA.</td></tr>
+<tr><td>Geração do traçado</td><td>pdftotext (Poppler) · requests</td><td>Lê as fichas dos estudos em PDF e baixa a geometria no WFS.</td></tr>
+<tr><td>Qualidade</td><td>GitHub Actions · <code>tests/teste_servidor.py</code></td><td>118 verificações, nos modos arquivo e Supabase, a cada envio.</td></tr>
+<tr><td>Guia do usuário</td><td>HTML + Chrome (impressão em PDF) · Playwright para capturas</td><td>Fontes em <code>enquadramento/guia_usuario/</code>; PDF em <code>painel/servidor/guia/</code>.</td></tr>
+</table>
+
+<h2 id="dados">4. Fontes de dados</h2>
+<table>
+<tr><th style="width:24%">Dado</th><th style="width:34%">Fonte</th><th>Onde fica · como atualizar</th></tr>
+<tr><td>Ações, metas, prazos e custos — DO1 a DO6</td><td>PP06, Produto 06, Tomo I (ENGECORPS/ANA, 2023); DN CERH-MG 88 a 93/2023</td><td rowspan="4"><code>enquadramento_catalogo.json</code> (1,3 MB): 1.877 ações, 499 trechos, níveis de 0 a 1 por indicador. Atualizar só quando o PEE for revisado.</td></tr>
+<tr><td>SF2 e SF4</td><td>P5 — Programa de Efetivação (ENGECORPS/Agência Peixe Vivo, 2022); DN CERH-MG 86 e 87/2023</td></tr>
+<tr><td>SM1 e MU1</td><td>R14 — Relatório do Programa de Efetivação (Profill/IGAM, 2022); DN CERH-MG 84 e 85/2023</td></tr>
+<tr><td>GD1 e GD2</td><td>Proposta de Enquadramento, cap. 2, Quadro 14 (Ecoplan-Lume-Skill/IGAM, 2012); custos do PDRH; DN CERH-MG 58 e 59/2018</td></tr>
+<tr><td>Traçado dos trechos da DO1</td><td>Fichas-resumo do PP06, Tomo II, Apêndice III + ottotrechos do IDE-Sisema</td><td><code>enquadramento_mapa_DO1.json</code> (0,7 MB): 61 trechos. Gerar com <code>build_mapa_enquadramento.py</code>.</td></tr>
+<tr><td>Estações de monitoramento e IQA</td><td>IDE-Sisema, camada <code>ide_2201_mg_indice_qualidade_agua_pto</code> (IGAM, IQA anual 2000–2024)</td><td>Campo <code>estacoes</code> do traçado (DO1: 18). Atualizar com <code>estacoes_monitoramento.py</code> quando sair o IQA do ano.</td></tr>
+<tr><td>Mapa-base</td><td>IDE-Sisema: limites, municípios, massas d'água, ottotrechos, rodovias, sedes</td><td>Consultado ao vivo (WMS) a cada visita; nada é copiado.</td></tr>
+<tr><td>Agências de Bacia</td><td>IDE-Sisema, campo <code>ent_vigent</code> (entidade delegatária), e decisão do gestor</td><td><code>agencias.json</code>: AGEVAP (DO1–DO6), Peixe Vivo (SF2); demais bacias com o IGAM.</td></tr>
+<tr><td>Comprovações, validações e anexos</td><td>Agências de Bacia e IGAM, pelo próprio painel</td><td>Supabase ou <code>instance/</code>. Nunca vão para o Git.</td></tr>
+</table>
+
+<h2 id="seg">5. Segurança e regras</h2>
+<ul>
+<li><b>Acesso:</b> só com usuário criado pelo gestor (<code>usuarios.py</code>). Senha guardada como hash scrypt; senha inicial individual, válida por 7 dias, troca obrigatória; mínimo de 10 caracteres.</li>
+<li><b>Bloqueio:</b> 5 falhas por usuário ou 30 por endereço IP em 15 minutos. Sessão de 8 horas, cookie <code>HttpOnly</code> e <code>SameSite=Lax</code> (e <code>Secure</code> em HTTPS).</li>
+<li><b>Página:</b> CSP com nonce por requisição; só o GeoServer do Sisema e o unpkg (Leaflet) são liberados. Toda gravação exige token CSRF.</li>
+<li><b>Gravação:</b> o servidor define autor, datas, validador, agência e bacia. Agência registra só nas suas bacias; só o IGAM valida; ninguém valida a própria comprovação.</li>
+<li><b>Anexos:</b> só PDF e imagem, tipo conferido pelo conteúdo, abertos com CSP <code>sandbox</code>.</li>
+<li><b>Banco:</b> RLS ligado em todas as tabelas; as chaves públicas do Supabase não têm acesso. Só a chave secreta, guardada no servidor, lê e grava.</li>
+</ul>
+
+<h2 id="lim">6. Limitações de uso</h2>
+<table>
+<tr><th style="width:28%">Limitação</th><th>Detalhe e efeito</th></tr>
+<tr><td>Anexo de até 4 MB online</td><td>A Vercel limita cada envio a 4,5 MB, então o painel aceita até 4 MB por arquivo lá (32 MB no servidor local). Documentos maiores precisam ser comprimidos ou divididos.</td></tr>
+<tr><td>Espaço do banco</td><td>Anexos ficam no PostgreSQL em base64 (cerca de +33%). Supabase Pro inclui 8 GB por projeto. Exemplo: 1.877 ações × 2 MB por semestre ≈ 5 GB por semestre; o excedente é cobrado por GB. Para volume alto, mover anexos para um storage de arquivos.</td></tr>
+<tr><td>Mapa só da DO1</td><td>Só a DO1 tem traçado dos trechos. As outras 11 bacias dependem das fichas por trecho dos respectivos estudos; sem elas, a seção do mapa não aparece.</td></tr>
+<tr><td>Dependência do GeoServer do Sisema</td><td>O mapa-base e as classes vêm ao vivo do IDE-Sisema, que às vezes fica instável (erros 502/503). Sem ele, os trechos e as estações continuam visíveis, sem o fundo.</td></tr>
+<tr><td>Metas de ETE pela descrição</td><td>As metas de coleta e tratamento são lidas do texto da ação: 576 das 656 ações de esgotamento urbano têm meta; nas outras 80, o nível é escolhido à mão.</td></tr>
+<tr><td>Prestação semestral</td><td>Aceita o semestre em curso e o anterior. Lançamentos mais antigos exigem ajuste pelo gestor.</td></tr>
+<tr><td>Gestão de usuários por linha de comando</td><td>Criar usuário, perfil e senha é feito pelo gestor com <code>usuarios.py</code>; não há tela de administração nem recuperação de senha por e-mail.</td></tr>
+<tr><td>Sem integração com o SEI</td><td>O número do processo é digitado; documentos não são buscados no SEI.</td></tr>
+<tr><td>Navegadores</td><td>Verificado no Chrome; o Edge usa o mesmo motor. Outros navegadores não foram testados. Sem modo offline: exige internet.</td></tr>
+<tr><td>Plano gratuito</td><td>Vercel Hobby é para uso pessoal, não comercial; Supabase Free pausa o projeto após uma semana sem atividade. Para uso institucional, os planos pagos (seção 7).</td></tr>
+</table>
+
+<h2 id="custo">7. Custo de implantação</h2>
+<h3>7.1 Infraestrutura (mensal)</h3>
+<table>
+<tr><th>Opção</th><th>Componentes</th><th class="r">Custo mensal</th><th>Observação</th></tr>
+<tr><td><b>A. Nuvem, plano pago (recomendada)</b></td><td>Vercel Pro (1 assento) + Supabase Pro (1 projeto)</td><td class="r">US$ 45 (≈ R$ 250)</td><td>Vercel Pro: US$ 20 com US$ 20 de uso incluído; Supabase Pro: US$ 25 com 8 GB de banco. Excedente de banco: US$ 0,125/GB.</td></tr>
+<tr><td>B. Nuvem, plano gratuito</td><td>Vercel Hobby + Supabase Free (500 MB)</td><td class="r">US$ 0</td><td>Só para teste: uso não comercial na Vercel, pausa por inatividade e 500 MB de banco.</td></tr>
+<tr><td>C. Servidor do Estado</td><td>Máquina com Python 3.12 (ex.: Prodemge ou servidor do Igam) + PostgreSQL ou arquivos</td><td class="r">custo interno</td><td>Sem limite de 4 MB por anexo; exige HTTPS, backup e atualização do sistema pela TI.</td></tr>
+</table>
+<p class="small">Preços em dólar, sem impostos, conferidos nas páginas oficiais em dezembro de 2026; câmbio aproximado de R$ 5,50. Domínio próprio (ex.: <code>*.mg.gov.br</code>) depende da TI do Estado; o endereço <code>*.vercel.app</code> é gratuito.</p>
+
+<h3>7.2 Esforço de implantação <span class="tag est">estimativa</span></h3>
+<table>
+<tr><th>Etapa</th><th class="r">Esforço</th><th>Quem</th></tr>
+<tr><td>Criar o projeto Supabase, aplicar as migrações e conferir (<code>publicar_supabase.py verificar</code>)</td><td class="r">2 h</td><td>Gestor / TI</td></tr>
+<tr><td>Criar o projeto na Vercel, variáveis de ambiente (<code>SUPABASE_URL</code>, chave secreta, <code>PAINEL_HTTPS=1</code>) e primeiro deploy</td><td class="r">2 h</td><td>Gestor / TI</td></tr>
+<tr><td>Cadastrar usuários do IGAM e das Agências, perfis e entrega das senhas iniciais</td><td class="r">2–4 h</td><td>Gestor</td></tr>
+<tr><td>Treinamento das Agências e do IGAM (guia do usuário)</td><td class="r">2 h por turma</td><td>Gestor</td></tr>
+<tr><td>Traçado de cada bacia nova no mapa (se o estudo tiver fichas por trecho)</td><td class="r">1–2 dias por bacia</td><td>Desenvolvimento</td></tr>
+<tr><td>Manutenção: atualizar dependências, IQA anual e revisões do PEE</td><td class="r">≈ 4 h por mês</td><td>Desenvolvimento</td></tr>
+</table>
+<div class="box lim"><b>Resumo:</b> com a opção A, a implantação leva cerca de 1 a 2 dias de trabalho, mais o treinamento, e custa cerca de US$ 45 por mês (≈ R$ 250). O código não tem licença paga; todas as bibliotecas são livres.</div>
+
+<h2 id="op">8. Operação e manutenção</h2>
+<pre># ambiente local
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python painel\servidor\app.py          # http://127.0.0.1:8080
+
+# usuários e perfis
+.venv\Scripts\python painel\servidor\usuarios.py adicionar nome@dominio "Nome Completo"
+.venv\Scripts\python painel\servidor\usuarios.py igam nome@dominio
+.venv\Scripts\python painel\servidor\usuarios.py agencia nome@dominio agevap
+.venv\Scripts\python painel\servidor\usuarios.py gestor nome@dominio sim
+
+# dados geográficos
+.venv\Scripts\python enquadramento\estacoes_monitoramento.py DO1
+.venv\Scripts\python enquadramento\build_mapa_enquadramento.py &lt;pasta_do_estudo_DO1&gt;
+
+# testes (os mesmos do GitHub Actions)
+.venv\Scripts\python tests\teste_servidor.py arquivo
+.venv\Scripts\python tests\teste_servidor.py supabase</pre>
+<p>Com <code>SUPABASE_URL</code> e <code>SUPABASE_SECRET_KEY</code> definidas, o servidor e o <code>usuarios.py</code> usam o Supabase; sem elas, os arquivos de <code>instance/</code>. Dados de usuários, comprovações, anexos e chaves nunca vão para o Git.</p>
+
+<h2 id="fontes">9. Referências</h2>
+<ul class="small">
+<li><a href="https://vercel.com/docs/plans/pro-plan">Vercel — Pro plan</a> e <a href="https://vercel.com/pricing">Vercel — Pricing</a> (consulta em 16/12/2026)</li>
+<li><a href="https://supabase.com/pricing">Supabase — Pricing</a> e <a href="https://supabase.com/docs/guides/platform/free-project-pausing">Supabase — Project pausing</a> (consulta em 16/12/2026)</li>
+<li><a href="https://geoserver.meioambiente.mg.gov.br/web/">GeoServer IDE-Sisema</a></li>
+<li>Guia do usuário: <code>painel/servidor/guia/Guia_do_Usuario_Painel_PEEs.pdf</code> · Guia do mapa: <code>enquadramento/GUIA_ENQUADRAMENTO.md</code> · Servidor: <code>painel/servidor/LEIA-ME.md</code></li>
+</ul>
+<footer>Igam · Instituto Mineiro de Gestão das Águas — Painel de Acompanhamento dos PEEs · Guia técnico, 16/12/2026</footer>
+</main></body></html>
