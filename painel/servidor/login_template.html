@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Acesso restrito — Igam</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--azul1:#3E6071;--azul1h:#4C778C;--azul3:#94C6D6;--azul4:#9FCDFB;--limao:#C3E330;--grafite:#323332;--ink:#272833;--muted:#6F6F6F;--linha:#D9D9D9;--campo:#767676;--foco:#0B65AF;--fundo:#F6F6F6;--erro:#d03b3b}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--fundo);color:var(--ink);font:500 14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;display:flex;flex-direction:column;min-height:100vh}
+.govbar{background:var(--grafite);color:#fff;font-size:12px;padding:5px 20px}
+.govbar b{font-weight:600}
+main{flex:1;display:flex;align-items:center;justify-content:center;padding:32px 16px}
+.caixa{background:#fff;border:1px solid var(--linha);border-radius:12px;width:100%;max-width:400px;padding:28px 28px 24px;border-top:4px solid var(--azul1)}
+.logo svg{height:56px;width:auto;display:block}
+h1{font-size:20px;font-weight:700;color:var(--azul1);margin:18px 0 4px;line-height:1.25}
+p.sub{color:var(--muted);font-size:13px;margin:0 0 20px}
+label{display:block;font-size:12.5px;color:var(--muted);margin:12px 0 4px}
+input[type=text],input[type=password]{width:100%;padding:10px 12px;border:1px solid var(--campo);border-radius:8px;font:inherit;color:var(--ink);background:#fff}
+input:focus-visible,button:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+button{margin-top:20px;width:100%;padding:11px;border:0;border-radius:46px;background:var(--azul1);color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+button:hover{background:var(--azul1h)}
+.erro{background:#fdeeee;border:1px solid #f3c4c4;color:#8a1f1f;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:6px}
+.nota{color:var(--muted);font-size:12px;margin:16px 0 0}
+footer{background:var(--azul4);color:var(--ink);font-size:12px;text-align:center;padding:12px 16px}
+footer .bar{height:6px;background:var(--azul1);margin:12px -16px -12px}
+</style>
+</head>
+<body>
+<div class="govbar"><b>Governo de Minas Gerais</b> · SISEMA</div>
+<main>
+  <form class="caixa" method="post" action="/login" autocomplete="on">
+    <span class="logo" role="img" aria-label="Igam — Instituto Mineiro de Gestão das Águas"><!--__LOGO__--></span>
+    <h1>Painel de Acompanhamento — Efluente e Corpo Receptor</h1>
+    <p class="sub">Acesso restrito a servidores autorizados do Igam.</p>
+    {% if erro %}<div class="erro" id="erro" role="alert">{{ erro }}</div>{% endif %}
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label for="usuario">Usuário</label>
+    <input id="usuario" name="usuario" type="text" autocomplete="username" required maxlength="64" autofocus>
+    <label for="senha">Senha</label>
+    <input id="senha" name="senha" type="password" autocomplete="current-password" required{% if erro %} aria-invalid="true" aria-describedby="erro"{% endif %}>
+    <button type="submit">Entrar</button>
+    <p class="nota">Esqueceu a senha ou precisa de acesso? Fale com o administrador do painel.</p>
+  </form>
+</main>
+<footer>Igam · Instituto Mineiro de Gestão das Águas<div class="bar"></div></footer>
+</body>
+</html>

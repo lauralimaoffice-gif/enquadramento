@@ -3,3 +3,7 @@
 __pycache__/
 *.pyc
 .venv/
+
+# painel do IGAM: usuários, dados e chaves locais nunca vão para o Git
+painel/servidor/instance/
+.env
