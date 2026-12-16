@@ -152,7 +152,17 @@ def usuario_logado():
         return None, None   # clicou em Sair: cópias antigas do cookie deixam de valer
     if agora - session.get("visto_em", 0) > 60:   # renova o relógio de inatividade (no máx. 1x/min)
         session["visto_em"] = agora
-    return u, reg
+    return u, modo_de_acesso(reg)
+
+def modo_de_acesso(reg):
+    """Gestor do painel pode trabalhar no modo Agência de Bacia (session["modo"] = código da agência):
+    nesse modo tem exatamente as permissões daquela agência; "_gestor_real" só serve para voltar ao modo IGAM."""
+    ag = session.get("modo")
+    if reg.get("pee_gestor") and ag and ag in pee.agencias():
+        return {**reg, "pee_gestor": False, "perfil": "agencia", "agencia": ag, "_gestor_real": True}
+    if reg.get("pee_gestor"):
+        reg = {**reg, "_gestor_real": True}
+    return reg
 
 # ------------------------------------------------------------------ páginas
 _caches = {}
@@ -181,7 +191,14 @@ def barra_sessao(u, reg):
     nome = escape(reg.get("nome") or u)
     p, ag = pee.perfil(reg)
     pf = "IGAM" if p == "igam" else escape(pee.agencias()[ag]["nome"]) if p == "agencia" else "perfil não definido"
-    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome} <small class="perfil">· {pf}</small></span><a href="/trocar-senha">Trocar senha</a>'
+    modo = ""
+    if reg.get("_gestor_real"):
+        ops = [("", "Modo IGAM")] + [(k, "Modo Agência: " + v["nome"].split(" –")[0]) for k, v in pee.agencias().items()]
+        modo = (f'<form method="post" action="/enquadramento/modo" class="modo"><input type="hidden" name="csrf" value="{escape(csrf_token())}">'
+                f'<label><select name="modo" aria-label="Modo de acesso">'
+                + "".join(f'<option value="{escape(k)}"{" selected" if (ag or "") == k and (k or p == "igam") else ""}>{escape(t)}</option>' for k, t in ops)
+                + '</select></label><button class="btn" type="submit">Trocar</button></form>')
+    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome} <small class="perfil">· {pf}</small></span>{modo}<a href="/trocar-senha">Trocar senha</a>'
             f'<form method="post" action="/sair"><input type="hidden" name="csrf" value="{escape(csrf_token())}">'
             f'<button class="btn" type="submit">Sair</button></form></nav>')
 
@@ -322,6 +339,18 @@ def enquadramento_guia():
     r = send_file(ENQ_GUIA, mimetype="application/pdf", download_name="Guia_do_Usuario_Painel_PEEs.pdf", max_age=0)
     r.headers["Content-Disposition"] = 'inline; filename="Guia_do_Usuario_Painel_PEEs.pdf"'
     return r
+
+@app.post("/enquadramento/modo")
+def enquadramento_modo():
+    """Gestor alterna entre o modo IGAM e o modo de uma Agência de Bacia (só nesta sessão)."""
+    u, reg = _logado_ou_401()
+    checar_csrf()
+    if not reg.get("_gestor_real"): abort(403)
+    m = (request.form.get("modo") or "").strip()
+    if m and m not in pee.agencias(): abort(400)
+    if m: session["modo"] = m
+    else: session.pop("modo", None)
+    return redirect(url_for("enquadramento"))
 
 @app.get("/enquadramento/catalogo.json")
 def enquadramento_catalogo():

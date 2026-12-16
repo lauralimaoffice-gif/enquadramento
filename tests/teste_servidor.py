@@ -281,6 +281,20 @@ ok("agência não registra em bacia de outra agência nem em bacia sem agência 
    put(c6, tf, "registros", "rperfil02", {**_sp, "acao": "SF2-ficticia"}).status_code == 403
    and put(c6, tf, "registros", "rperfil03", {**_sp, "acao": "SF4-ficticia"}).status_code == 403)
 ok("IGAM não registra em bacia que tem agência (403)", put(cg, tg, "registros", "rperfil04", _sp).status_code == 403)
+ok("só o gestor troca o modo de acesso (403 para a agência)", c6.post("/enquadramento/modo", data={"csrf": tf, "modo": "agtest"}).status_code == 403)
+ok("modo inválido ou sem CSRF é recusado", cg.post("/enquadramento/modo", data={"csrf": tg, "modo": "xx"}).status_code == 400
+   and cg.post("/enquadramento/modo", data={"modo": "agtest"}).status_code == 400)
+r = cg.post("/enquadramento/modo", data={"csrf": tg, "modo": "agtest"})
+_e = cg.get("/enquadramento/api/estado").get_json()["eu"]
+ok("gestor no modo Agência: perfil da agência, sem validar nem gerir", r.status_code == 302 and _e["perfil"] == "agencia" and _e["agencia"] == "agtest"
+   and not _e["gestor"] and not _e["validador"] and "Modo Agência" in cg.get("/enquadramento").get_data(as_text=True))
+r = put(cg, tg, "registros", "rmodo01", _sp)
+ok("no modo Agência, o gestor registra na bacia da agência e não gere (403)", r.status_code == 200 and r.get_json()["doc"]["agencia"] == "agtest"
+   and put(cg, tg, "analises", "DO1", {"c": "x"}).status_code == 403)
+cg.delete("/enquadramento/api/doc/registros/rmodo01", headers={"X-CSRF": tg})
+cg.post("/enquadramento/modo", data={"csrf": tg, "modo": ""})
+_e = cg.get("/enquadramento/api/estado").get_json()["eu"]
+ok("gestor volta ao modo IGAM", _e["perfil"] == "igam" and _e["gestor"] is True)
 ok("semestre fora da prestação (antigo, futuro ou ausente) é recusado",
    put(c6, tf, "registros", "rperfil05", {**_sp, "semestre": "2019-1"}).status_code == 400
    and put(c6, tf, "registros", "rperfil06", {**_sp, "semestre": str(int(SEM[:4]) + 1) + "-1"}).status_code == 400
