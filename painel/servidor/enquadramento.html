@@ -505,7 +505,7 @@ async function saveAj(ev){ev.preventDefault();try{await db.doc('ajustes/'+cur).s
 document.addEventListener('click',e=>{const q=e.target.closest('[data-qf],[data-vrem],[data-vadd]');
   if(q){if(q.dataset.qf){qf=q.dataset.qf;queue()}else if(q.dataset.vrem)saveCfg({...CFG,validadores:(CFG.validadores||[]).filter(i=>i!==q.dataset.vrem)});else if(q.dataset.vadd){const v=[...new Set([...(CFG.validadores||[]),q.dataset.vadd])];saveCfg({...CFG,validadores:v});$('#vR').innerHTML='';$('#vS').value=''}return}
   const t=e.target.closest('[data-b],[data-st],[data-a],[data-del]');if(!t)return;
-  if(t.dataset.b!==undefined){B=t.dataset.b;page=0;st.c=st.p=st.m=st.t='';stFilter='';render();if(t.classList.contains('tbtn'))$('#curveT').scrollIntoView({behavior:'smooth'})}
+  if(t.dataset.b!==undefined){if(t.dataset.b===MB&&typeof verBacia==='function')verBacia();B=t.dataset.b;page=0;st.c=st.p=st.m=st.t='';stFilter='';render();if(t.classList.contains('tbtn'))$('#curveT').scrollIntoView({behavior:'smooth'})}
   else if(t.dataset.st){stFilter=stFilter===t.dataset.st?'':t.dataset.st;page=0;render();$('#lista').scrollIntoView({behavior:'smooth'})}
   else if(t.dataset.a)detail(t.dataset.a);
   else if(t.dataset.del){t.disabled=true;db.doc('registros/'+t.dataset.del).delete().catch(err=>{t.disabled=false;t.textContent='Sem permissão'})}});
@@ -627,7 +627,11 @@ function pintarMapa(){if(!LMAP)return;const nomes=(C.trechos[MB]||{});
     c.hit.unbindTooltip().bindTooltip(`<b>${esc(((nomes[id]||{}).nome)||id)}</b><br>Avanço validado ${pct(v.re)}${v.re<=0?' · não efetivado':''} · previsto ${pct(v.pr)} · ${v.L.length} ação(ões)`,{sticky:true})}
   if(MSEL&&LCAMADAS[MSEL]){LCAMADAS[MSEL].casing.bringToFront();LCAMADAS[MSEL].linha.bringToFront()}}
 function selTrecho(id){MSEL=id||null;$('#mSel').value=id||'';pintarMapa();
-  if(id&&LCAMADAS[id])LMAP.fitBounds(LCAMADAS[id].linha.getBounds(),{maxZoom:12,padding:[30,30]});detalheTrecho(id)}
+  if(id&&LCAMADAS[id])LMAP.fitBounds(LCAMADAS[id].linha.getBounds(),{maxZoom:12,padding:[30,30]});else verBacia();detalheTrecho(id)}
+/* volta à bacia inteira, sem trecho escolhido (ao escolher "—" ou clicar de novo na aba da bacia) */
+function verBacia(){if(!LMAP||!LCONT)return;MSEL=null;$('#mSel').value='';pintarMapa();
+  $('#mDet').innerHTML='<p class="mut" style="margin:0">Clique em um trecho no mapa ou escolha na lista acima para ver o avanço, as metas de classe e as ações previstas.</p>';
+  LMAP.fitBounds(LCONT.getBounds(),{padding:[10,10]})}
 function detalheTrecho(id){if(!id||!LCAMADAS[id])return;const T=(C.trechos[MB]||{})[id]||{nome:id,metas:{}};const t=LCAMADAS[id].t;const v=avTrecho(MB,id);
   const cnt={};for(const a of v.L){const s=status(a);cnt[s]=(cnt[s]||0)+1}const late=(cnt.nia||0)+(cnt.exa||0);
   const nreg=v.L.reduce((s,a)=>s+(regsByAct[a.id]||[]).length,0);const cus=v.L.reduce((s,a)=>s+(a.custo||0),0);
