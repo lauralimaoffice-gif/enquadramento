@@ -310,6 +310,19 @@ dialog::backdrop{background:rgba(0,20,16,.45)}
 .rg .h{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline}
 .rg a{color:var(--acc);word-break:break-all}
 .form{display:grid;gap:12px;background:var(--soft);padding:16px;border-radius:8px}
+/* comprovação do percentual de atendimento por ETE (ações de esgotamento urbano) */
+.atd{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0;display:grid;gap:12px;background:var(--bg)}
+.atd legend{font-weight:700;font-size:16px;color:var(--g);padding:0 4px}
+.atd .metas{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.atd .meta{border-top:3px solid var(--igam-azul-3,#94C6D6);padding-top:6px}
+.atd .meta b{font-size:15px}.atd .meta .mut{font-size:13px;font-weight:400}
+.docx{display:grid;gap:10px}
+.docx .doc{border-left:4px solid var(--igam-azul-3,#94C6D6);padding:6px 10px;background:var(--soft);border-radius:0 6px 6px 0}
+.docx .doc b{font-size:15px}.docx .doc p{margin:2px 0 6px;font-size:14px;color:var(--mut);font-weight:400}
+.docx .doc.obr>label>b::after{content:" (obrigatório no nível 1)";font-weight:400;color:var(--mut);font-size:13px}
+.docx .doc label{display:grid;gap:2px;font-weight:600}
+.atdv{font-size:14px;margin:6px 0}.atdv .num{font-weight:700}
+.arqcat{font-size:13px;color:var(--mut)}
 .form label{display:grid;gap:4px;font-weight:600;font-size:15px}
 .err{color:var(--coral);font-weight:600}
 .vf{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
@@ -453,15 +466,51 @@ async function nm(ids){if(!user)return;try{const ps=await user.profiles(ids);for
 function niveis(a){return typeof a.niv==='string'?C.niveis[a.niv]:a.niv}
 const fileUrl=f=>'/enquadramento/anexos/'+encodeURIComponent(f.id||'');
 const fmtD=d=>esc(String(d||'').split('-').reverse().join('/'));
+/* ---------- percentual de atendimento por ETE (ações de esgotamento sanitário urbano: indicadores ETE e COB) ---------- */
+const ESG=a=>a.niv==='ETE'||a.niv==='COB';
+const DOCS_ETE=[
+  ['declaracao','Declaração municipal','Documento assinado pelo representante legal do município, informando o percentual de atendimento.'],
+  ['relatorio','Relatório técnico','Documento elaborado por profissional habilitado, com memória de cálculo, metodologia e identificação da população atendida.'],
+  ['art','ART','Anotação de Responsabilidade Técnica referente à elaboração do relatório.'],
+  ['suporte','Documentos de suporte','Informações do prestador, cadastro de economias ativas e mapa da área de contribuição da ETE.']];
+const CAT_NOME=Object.fromEntries(DOCS_ETE.map(([k,n])=>[k,n]));
+const num_=x=>+String(x).replace(',','.');
+/* metas do PEE lidas da descrição: coleta = só coleta + coleta e tratamento; tratamento = coleta e tratamento */
+function metasAtend(a){const d=a.desc||'';
+  const so=d.match(/(\d+(?:[.,]\d+)?)\s*%\s*da popula[çc][ãa]o urbana apenas com coleta/i),
+        ct=d.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:da popula[çc][ãa]o urbana\s*)?com coleta e tratamento/i),
+        tr=d.match(/coleta e transporte para (\d+(?:[.,]\d+)?)\s*%/i);
+  if(ct){const t=num_(ct[1]);return{coleta:Math.min(100,t+(so?num_(so[1]):0)),tratamento:t}}
+  if(tr){const t=num_(tr[1]);return{coleta:t,tratamento:t}}
+  return null}
+const eteDe=a=>{const m=(a.desc||'').match(/\bETEs?\s+([^(,;.]+?)\s*\(/);return m?m[1].trim():''};
+const pctF=v=>(v==null||v==='')?'—':String(v).replace('.',',')+'%';
+function atendHTML(r,a){const t=r.atendimento;if(!t)return'';const m=a&&metasAtend(a);
+  return`<div class="atdv">Atendimento declarado${t.ete?' · ETE '+esc(t.ete):''}: coleta <span class="num">${pctF(t.coleta)}</span>${m?` <span class="mut">(meta ${pctF(m.coleta)})</span>`:''} · tratamento <span class="num">${pctF(t.tratamento)}</span>${m?` <span class="mut">(meta ${pctF(m.tratamento)})</span>`:''}</div>`}
+/* nível pela meta: atingimento = menor razão declarado/meta (coleta e tratamento); nível = quarto inteiro abaixo */
+function nivelPelaMeta(m,col,tra){if(!m||col==null||tra==null)return null;const rz=[];
+  if(m.coleta>0)rz.push(col/m.coleta);if(m.tratamento>0)rz.push(tra/m.tratamento);if(!rz.length)return null;
+  const at=Math.min(1,...rz);return{at,nivel:Math.floor(at*4+1e-9)/4}}
+function ajustaNivel(){const a=C.acoes.find(x=>x.id===cur);if(!a||!$('#ratg'))return;const m=metasAtend(a);
+  const v=id=>{const t=$(id).value.trim();return t===''?null:+t.replace(',','.')};const col=v('#rcol'),tra=v('#rtra');const r=nivelPelaMeta(m,col,tra);
+  const sel=$('#rn');sel.disabled=false;
+  if(!m){$('#ratg').textContent='Meta não informada no PEE: escolha o nível manualmente.';return}
+  if(!r){$('#ratg').textContent='Informe os percentuais da declaração: o nível da comprovação é ajustado pela meta.';return}
+  const p=x=>Math.round(x*100)+'%';
+  const det=`coleta ${p(m.coleta>0?Math.min(1,col/m.coleta):1)} da meta · tratamento ${p(m.tratamento>0?Math.min(1,tra/m.tratamento):1)} da meta`;
+  if(r.nivel<.25){$('#ratg').innerHTML=`Atingimento da meta: <span class="num">${p(r.at)}</span> (${det}). Abaixo de 25% da meta: escolha o nível pela etapa da obra.`;return}
+  sel.value=String(r.nivel);sel.disabled=true;
+  $('#ratg').innerHTML=`Atingimento da meta: <span class="num">${p(r.at)}</span> (${det}) → nível <span class="num">${String(r.nivel).replace('.',',')}</span>, ajustado automaticamente.`}
+const nomeArq=f=>(f.cat&&CAT_NOME[f.cat]?CAT_NOME[f.cat]+': ':'')+(f.nome||'arquivo');
 function card(r,nv){const st=vst(r),v=VAL[r._id]||{},S=VS[st];const arq=r.arquivos||[];const locked=st!=='pend'&&st!=='dev';
   const hist=(v.hist||[]).map(h=>`<li>${esc(new Date(h.em).toLocaleString('pt-BR'))} · ${esc(h.status==='devolvida'?'Devolvida':'Validada nível '+String(h.nivel).replace('.',','))} · ${esc(names[h.validador]||'Validador')}${h.parecer?': '+esc(h.parecer):''}</li>`).join('');
   return`<div class="rg"><div class="h"><b>Nível declarado ${esc(String(r.nivel).replace('.',','))}</b><span class="num">${fmtD(r.data)}</span><span class="mut">por ${esc(names[r.autor]||'Alguém')}</span>${db&&(canAdmin||(r.autor===meId&&!locked))?`<button class="del" data-del="${esc(r._id)}">Excluir</button>`:''}</div>
-  <div>${esc(r.desc)}</div>${arq.map(f=>`<div>📎 <a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.nome||'arquivo')}</a>${(v.docs||[]).includes(f.id)?' <span class="mut">· conferido</span>':''}</div>`).join('')||'<div class="mut" style="font-size:14px">Sem arquivo anexado.</div>'}
+  <div>${esc(r.desc)}</div>${atendHTML(r,C.acoes.find(x=>x.id===r.acao))}${arq.map(f=>`<div>📎 ${f.cat&&CAT_NOME[f.cat]?`<span class="arqcat">${esc(CAT_NOME[f.cat])}:</span> `:''}<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.nome||'arquivo')}</a>${(v.docs||[]).includes(f.id)?' <span class="mut">· conferido</span>':''}</div>`).join('')||'<div class="mut" style="font-size:14px">Sem arquivo anexado.</div>'}
   <div class="vf"><div class="vh"><span class="pill"><span class="dot" style="background:${S[1]}"></span><b>${S[0]}</b></span><span class="mut" style="font-size:13px">Validação do órgão ambiental</span></div>
   ${v.status?`<dl class="kv vk"><dt>Órgão</dt><dd>${esc(v.orgao||'—')}</dd><dt>Validador</dt><dd>${esc(names[v.validador]||'—')} · ${esc(new Date(v.em).toLocaleString('pt-BR'))}</dd>${v.status==='validada'?`<dt>Nível validado</dt><dd class="num">${esc(String(v.nivel).replace('.',','))} — ${esc(nv[LV[LVN.indexOf(+v.nivel)]]||'')}</dd>`:''}${v.processo?`<dt>Processo / SEI</dt><dd>${esc(v.processo)}</dd>`:''}${v.parecer?`<dt>Parecer</dt><dd>${esc(v.parecer)}</dd>`:''}<dt>Documentos conferidos</dt><dd>${(v.docs||[]).length} de ${arq.length}</dd></dl>`:`<p class="note" style="margin:6px 0">Ainda não analisada. A nota da ação só sobe depois da validação.</p>`}
   ${hist?`<details><summary class="mut" style="cursor:pointer;font-size:14px">Histórico de análises</summary><ul style="font-size:14px;margin:6px 0">${hist}</ul></details>`:''}
   ${isVal()?`<form class="form vform" data-reg="${esc(r._id)}"><b>${v.status?'Revisar validação':'Analisar comprovação'}</b>
-   <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px"><legend style="font-weight:600;font-size:15px;margin-bottom:4px">Documentos conferidos</legend>${arq.map(f=>`<label class="pill"><input type="checkbox" name="doc" value="${esc(f.id)}"${(v.docs||[]).includes(f.id)?' checked':''}> ${esc(f.nome||'arquivo')}</label>`).join('')||'<span class="mut" style="font-size:14px">Nenhum arquivo anexado — avalie pela descrição.</span>'}</fieldset>
+   <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px"><legend style="font-weight:600;font-size:15px;margin-bottom:4px">Documentos conferidos</legend>${arq.map(f=>`<label class="pill"><input type="checkbox" name="doc" value="${esc(f.id)}"${(v.docs||[]).includes(f.id)?' checked':''}> ${esc(nomeArq(f))}</label>`).join('')||'<span class="mut" style="font-size:14px">Nenhum arquivo anexado — avalie pela descrição.</span>'}</fieldset>
    <label>Decisão<select name="dec"><option value="validada"${v.status!=='devolvida'?' selected':''}>Validar</option><option value="devolvida"${v.status==='devolvida'?' selected':''}>Devolver com pendências</option></select></label>
    <label>Nível validado<select name="niv">${LV.slice(1).map((k,i)=>LVN[i+1]<=+r.nivel?`<option value="${LVN[i+1]}"${(v.nivel?+v.nivel:+r.nivel)===LVN[i+1]?' selected':''}>${k} — ${esc(nv[k]||'')}</option>`:'').join('')}</select></label>
    <label>Órgão validador<input name="org" value="${esc(v.orgao||CFG.orgao||'')}" placeholder="Ex.: IGAM / SEMAD / SUPRAM" required></label>
@@ -472,7 +521,7 @@ async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return
   const regs=(regsByAct[a.id]||[]).slice().sort((x,y)=>y.data.localeCompare(x.data));await nm([...new Set(regs.flatMap(r=>[r.autor,(VAL[r._id]||{}).validador,...((VAL[r._id]||{}).hist||[]).map(h=>h.validador)]).filter(Boolean))]);
   $('#dK').textContent=`${a.b} · ${a.comp} · ${a.prog}`;$('#dT').textContent=a.tit;
   $('#dB').innerHTML=`<p style="margin-top:0"><span class="pill"><span class="dot" style="background:${s[2]}"></span><b>${esc(s[1])}</b></span> · nota validada <b class="num">${n.toFixed(2).replace('.',',')}</b> · declarada <b class="num">${notaD(a).toFixed(2).replace('.',',')}</b> · prevista para ${Y} <b class="num">${e.toFixed(2).replace('.',',')}</b></p>
-  <dl class="kv"><dt>Descrição</dt><dd>${esc(a.desc)}</dd>${a.meta?`<dt>Meta</dt><dd>${esc(a.meta)}</dd>`:''}<dt>Município(s)</dt><dd>${esc(a.mun)}</dd>${(a.tr||[]).length?`<dt>Trecho(s)</dt><dd>${(a.tr||[]).map(t=>{const T=(C.trechos[a.b]||{})[t]||{};const mt=Object.entries(T.metas||{});return esc(T.nome||t)+(mt.length?` <span class="mut">(classe ${esc(mt.map(([y,c])=>y==='final'?c:c+' em '+y).join(', '))})</span>`:'')}).join('<br>')}</dd>`:''}<dt>Horizonte / prazo</dt><dd>${esc(a.hz)} · ${esc(aj.prazo||a.ano)}${aj.prazo?' (ajustado)':''} · início ${a.ini}</dd><dt>Responsável</dt><dd>${esc(a.resp)}${a.assoc?`<br><span class="mut">Associados: ${esc(a.assoc)}</span>`:''}</dd><dt>Custo previsto</dt><dd>${a.custo?'<span class="num">R$ '+fmtR(a.custo)+'</span>':'Não orçado no PEE'}${a.rateio?`<br><span class="mut">Rateio igual do programa ${esc(a.rateio.prog)} do PDRH (R$ ${fmtR(a.rateio.total)} no total, Tabela 106 do Prognóstico) entre as ${a.rateio.n} ações do PEE ligadas a ele. É uma estimativa: o PDRH orça o programa para a bacia inteira, não por trecho.</span>`:''}</dd><dt>Fonte</dt><dd>${esc(a.fonte)}${a.obs?` <span class="err">(${esc(a.obs)})</span>`:''}</dd>${aj.obs?`<dt>Observação</dt><dd>${esc(aj.obs)}</dd>`:''}</dl>
+  <dl class="kv"><dt>Descrição</dt><dd>${esc(a.desc)}</dd>${a.meta?`<dt>Meta</dt><dd>${esc(a.meta)}</dd>`:''}${ESG(a)?(()=>{const m=metasAtend(a);return`<dt>Meta de atendimento</dt><dd>${m?`Coleta de esgoto <b class="num">${pctF(m.coleta)}</b> da população urbana<br>Coleta e tratamento <b class="num">${pctF(m.tratamento)}</b> da população urbana`:'<span class="mut">Não informada no PEE</span>'}</dd>`})():''}<dt>Município(s)</dt><dd>${esc(a.mun)}</dd>${(a.tr||[]).length?`<dt>Trecho(s)</dt><dd>${(a.tr||[]).map(t=>{const T=(C.trechos[a.b]||{})[t]||{};const mt=Object.entries(T.metas||{});return esc(T.nome||t)+(mt.length?` <span class="mut">(classe ${esc(mt.map(([y,c])=>y==='final'?c:c+' em '+y).join(', '))})</span>`:'')}).join('<br>')}</dd>`:''}<dt>Horizonte / prazo</dt><dd>${esc(a.hz)} · ${esc(aj.prazo||a.ano)}${aj.prazo?' (ajustado)':''} · início ${a.ini}</dd><dt>Responsável</dt><dd>${esc(a.resp)}${a.assoc?`<br><span class="mut">Associados: ${esc(a.assoc)}</span>`:''}</dd><dt>Custo previsto</dt><dd>${a.custo?'<span class="num">R$ '+fmtR(a.custo)+'</span>':'Não orçado no PEE'}${a.rateio?`<br><span class="mut">Rateio igual do programa ${esc(a.rateio.prog)} do PDRH (R$ ${fmtR(a.rateio.total)} no total, Tabela 106 do Prognóstico) entre as ${a.rateio.n} ações do PEE ligadas a ele. É uma estimativa: o PDRH orça o programa para a bacia inteira, não por trecho.</span>`:''}</dd><dt>Fonte</dt><dd>${esc(a.fonte)}${a.obs?` <span class="err">(${esc(a.obs)})</span>`:''}</dd>${aj.obs?`<dt>Observação</dt><dd>${esc(aj.obs)}</dd>`:''}</dl>
   <h3 style="font-size:18px">Indicador${a.ind?': '+esc(a.ind):''}</h3>
   <ul class="lv">${LV.map((k,i)=>`<li class="${n>=LVN[i]&&i?'ok':''} ${notaD(a)>=LVN[i]&&n<LVN[i]&&i?'dcl':''} ${e===LVN[i]?'prev':''}"><b class="num">${k}</b><span>${esc(nv[k]||'')}${e===LVN[i]?' <span class="mut">· previsto para hoje</span>':''}</span></li>`).join('')}</ul>
   <h3 style="font-size:18px">Comprovações (${regs.length})</h3>
@@ -481,16 +530,33 @@ async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return
   <form class="form" id="rf"><label>Nível alcançado<select id="rn" required>${LV.slice(1).map((k,i)=>`<option value="${LVN[i+1]}">${k} — ${esc(nv[k]||'')}</option>`).join('')}</select></label>
   <label>Data da execução<input type="date" id="rd" value="${todayStr}" max="${todayStr}" required></label>
   <label>Descrição da evidência<textarea id="rt" required placeholder="O que foi executado, número do documento (licença, ofício, contrato, ART), quem forneceu…"></textarea></label>
-  ${assets?`<label>Arquivos de comprovação (PDF ou imagem; até ${LIMITE_MB} MB cada)<input type="file" id="rfi" multiple accept="application/pdf,image/png,image/jpeg,image/gif,image/webp"></label>`:`<p class="note">Anexos indisponíveis.</p>`}
+  ${ESG(a)?(()=>{const m=metasAtend(a);const doc=([k,n,d],extra='')=>`<div class="doc obr"><label><b>${n}</b><p>${d}</p><input type="file" data-cat="${k}" ${k==='suporte'?'multiple ':''}accept="application/pdf,image/png,image/jpeg,image/gif,image/webp" aria-label="${n}"></label>${extra}</div>`;
+   return`<fieldset class="atd" id="ratd"><legend>Percentual de atendimento por ETE</legend>
+   <label>ETE<input id="rete" maxlength="120" value="${esc(eteDe(a))}" placeholder="Nome da estação de tratamento de esgoto"></label>
+   <div class="docx">${doc(DOCS_ETE[0],`<div class="metas" style="margin-top:8px"><label class="meta"><b>Coleta de esgoto declarada (% da população urbana)</b><span class="mut">Meta do PEE: ${m?pctF(m.coleta):'não informada'}</span><input type="number" id="rcol" min="0" max="100" step="0.1" inputmode="decimal"></label>
+     <label class="meta"><b>Coleta e tratamento declarados (% da população urbana)</b><span class="mut">Meta do PEE: ${m?pctF(m.tratamento):'não informada'}</span><input type="number" id="rtra" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
+     <p class="atdv" id="ratg" aria-live="polite">${m?'Informe os percentuais da declaração: o nível da comprovação é ajustado pela meta.':'Meta não informada no PEE: escolha o nível manualmente.'}</p>`)}
+   ${DOCS_ETE.slice(1).map(x=>doc(x)).join('')}</div>
+   <p class="note" style="margin:0">No nível 1 (meta de atendimento comprovada), os dois percentuais e os quatro documentos são obrigatórios.</p></fieldset>`})():''}
+  ${assets?`<label>${ESG(a)?'Outros arquivos':'Arquivos de comprovação'} (PDF ou imagem; até ${LIMITE_MB} MB cada)<input type="file" id="rfi" multiple accept="application/pdf,image/png,image/jpeg,image/gif,image/webp"></label>`:`<p class="note">Anexos indisponíveis.</p>`}
   <div><button class="btn p" type="submit" id="rs">Salvar comprovação</button> <span id="rm" class="note"></span></div></form>`:'<p class="note">Sem conexão com o servidor: não dá para registrar comprovações agora.</p>'}
   ${canAdmin&&db?`<details style="margin-top:20px"><summary style="cursor:pointer;font-weight:600;min-height:44px">Ajustes do gestor</summary><form class="form" id="af" style="margin-top:10px"><label>Prazo pactuado (ano)<input type="number" id="ap" min="2019" max="2060" value="${esc(aj.prazo||a.ano)}"></label><label class="pill"><input type="checkbox" id="ane"${aj.naoExec?' checked':''}> Marcar como "não executada"</label><label>Observação<textarea id="ao">${esc(aj.obs||'')}</textarea></label><div><button class="btn" type="submit">Salvar ajuste</button> <span id="am" class="note"></span></div></form></details>`:''}`;
   if(!$('#dlg').open)$('#dlg').showModal()}
 
 async function saveReg(ev){ev.preventDefault();const a=C.acoes.find(x=>x.id===cur);const btn=$('#rs'),msg=$('#rm');btn.disabled=true;msg.textContent='Salvando…';msg.className='note';
-  try{const files=$('#rfi')?[...$('#rfi').files]:[];const arq=[];
-    for(const f of files){if(f.size>LIMITE_MB*1024*1024)throw new Error(`${f.name} passa de ${LIMITE_MB} MB`);msg.textContent=`Enviando ${f.name}…`;const r=await assets.upload(f);arq.push({id:r.id,url:r.url,nome:f.name,tipo:r.contentType})}
+  try{const lista=[...($('#rfi')?[...$('#rfi').files].map(f=>[f,'']):[]),...[...document.querySelectorAll('#ratd input[type=file][data-cat]')].flatMap(i=>[...i.files].map(f=>[f,i.dataset.cat]))];
+    const niv=+$('#rn').value;let atendimento=null;
+    if(ESG(a)){const pc=id=>{const v=$(id).value.trim();if(v==='')return null;const n=+v.replace(',','.');if(!(n>=0&&n<=100))throw new Error('percentual de atendimento deve ficar entre 0 e 100');return n};
+      const col=pc('#rcol'),tra=pc('#rtra'),ete=$('#rete').value.trim();
+      if(tra!=null&&col!=null&&tra>col)throw new Error('o percentual com tratamento não pode passar do percentual com coleta');
+      if(col!=null||tra!=null||ete)atendimento={coleta:col,tratamento:tra,ete};
+      if(niv===1){const falta=DOCS_ETE.filter(([k])=>!lista.some(([,c])=>c===k)).map(([,n])=>n);
+        if(col==null||tra==null)throw new Error('no nível 1, informe os percentuais de coleta e de tratamento');
+        if(falta.length)throw new Error('no nível 1, anexe: '+falta.join(', '))}}
+    const arq=[];
+    for(const [f,cat] of lista){if(f.size>LIMITE_MB*1024*1024)throw new Error(`${f.name} passa de ${LIMITE_MB} MB`);msg.textContent=`Enviando ${f.name}…`;const r=await assets.upload(f);arq.push({id:r.id,url:r.url,nome:f.name,tipo:r.contentType,cat})}
     const id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-    await db.doc('registros/'+id).set({acao:a.id,bacia:a.b,nivel:+$('#rn').value,data:$('#rd').value,desc:$('#rt').value.trim(),arquivos:arq,autor:meId||'',criado:Date.now()});
+    await db.doc('registros/'+id).set({acao:a.id,bacia:a.b,nivel:niv,data:$('#rd').value,desc:$('#rt').value.trim(),arquivos:arq,...(atendimento?{atendimento}:{}),autor:meId||'',criado:Date.now()});
     msg.textContent='Comprovação salva.'}catch(e){msg.textContent='Não foi possível salvar: '+(e&&e.message||e);msg.className='err';btn.disabled=false}}
 async function saveVal(f){const id=f.dataset.reg;const r=REG.find(x=>x._id===id);const msg=f.querySelector('.vmsg');const fd=new FormData(f);
   const dec=fd.get('dec'),niv=+fd.get('niv'),par=(fd.get('par')||'').trim(),org=(fd.get('org')||'').trim();
@@ -509,6 +575,7 @@ document.addEventListener('click',e=>{const q=e.target.closest('[data-qf],[data-
   else if(t.dataset.st){stFilter=stFilter===t.dataset.st?'':t.dataset.st;page=0;render();$('#lista').scrollIntoView({behavior:'smooth'})}
   else if(t.dataset.a)detail(t.dataset.a);
   else if(t.dataset.del){t.disabled=true;db.doc('registros/'+t.dataset.del).delete().catch(err=>{t.disabled=false;t.textContent='Sem permissão'})}});
+$('#dB').addEventListener('input',e=>{if(e.target.id==='rcol'||e.target.id==='rtra')ajustaNivel()});
 $('#dB').addEventListener('submit',e=>{if(e.target.id==='rf')saveReg(e);else if(e.target.id==='af')saveAj(e);else if(e.target.classList.contains('vform')){e.preventDefault();saveVal(e.target)}});
 $('#dX').onclick=()=>{$('#dlg').close();cur=null};
 $('#dlg').addEventListener('close',()=>{cur=null});

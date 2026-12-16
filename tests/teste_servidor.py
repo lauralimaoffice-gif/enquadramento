@@ -21,7 +21,9 @@ open(os.environ["PAINEL_ENQ_TEMPLATE"], "w", encoding="utf-8").write(
 # painel dos PEEs: catálogo e traçado fictícios; comprovações e anexos em pasta temporária
 os.environ["PAINEL_ENQ_CATALOGO"] = os.path.join(tmp, "catalogo.json")
 json.dump({"bacias": {"DO1": {"nome": "Bacia Fictícia"}}, "niveis": {}, "trechos": {"DO1": {"DO1-1": {"nome": "DO1-1 – Rio Fictício"}}},
-           "acoes": [{"id": "DO1-ficticia-CU", "b": "DO1", "tr": ["DO1-1"]}]}, open(os.environ["PAINEL_ENQ_CATALOGO"], "w", encoding="utf-8"))
+           "acoes": [{"id": "DO1-ficticia-CU", "b": "DO1", "tr": ["DO1-1"]},
+                     {"id": "DO1-ete-ficticia", "b": "DO1", "niv": "ETE", "tr": ["DO1-1"],
+                      "desc": "Atendimento de 50% da população urbana apenas com coleta de esgoto, 40% com coleta e tratamento."}]}, open(os.environ["PAINEL_ENQ_CATALOGO"], "w", encoding="utf-8"))
 os.environ["PAINEL_ENQ_MAPAS"] = tmp
 json.dump({"ch": "DO1", "trechos": [{"id": "DO1-1", "linhas": [[[-43.0, -20.0], [-43.1, -20.1]]]}]},
           open(os.path.join(tmp, "enquadramento_mapa_DO1.json"), "w", encoding="utf-8"))
@@ -289,6 +291,31 @@ ok("técnica apaga a própria comprovação ainda não validada", r.status_code 
    and c6.delete("/enquadramento/api/doc/registros/rteste006", headers={"X-CSRF": tf}).status_code == 200)
 ok("gestor apaga qualquer comprovação (e a validação dela)", cg.delete("/enquadramento/api/doc/registros/rteste001", headers={"X-CSRF": tg}).status_code == 200
    and "rteste001" not in json.dumps(cg.get("/enquadramento/api/estado").get_json()["colecoes"]))
+# percentual de atendimento por ETE (metas fictícias: coleta 90%, coleta e tratamento 40%)
+def anexo(cl, tok, nome):
+    return (cl.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), nome)}, content_type="multipart/form-data",
+                    headers={"X-CSRF": tok}).get_json() or {}).get("id")
+base_ete = {"acao": "DO1-ete-ficticia", "data": "2026-01-10", "desc": "Declaração da prefeitura", "arquivos": []}
+ok("percentual de atendimento recusado em ação que não é de esgoto",
+   put(c6, tf, "registros", "rteste101", {**reg, "arquivos": [], "atendimento": {"coleta": 50, "tratamento": 20}}).status_code == 400)
+ok("nível que não confere com o percentual declarado diante da meta é recusado (45/90 e 20/40 = 50% da meta → 0,5)",
+   put(c6, tf, "registros", "rteste102", {**base_ete, "nivel": 0.75, "atendimento": {"coleta": 45, "tratamento": 20}}).status_code == 400)
+r = put(c6, tf, "registros", "rteste103", {**base_ete, "nivel": 0.5, "atendimento": {"coleta": 45, "tratamento": 20, "ete": "ETE Fictícia"}})
+ok("nível ajustado pela meta é aceito e o percentual fica gravado", r.status_code == 200
+   and r.get_json()["doc"]["atendimento"] == {"coleta": 45.0, "tratamento": 20.0, "ete": "ETE Fictícia"})
+ok("tratamento acima da coleta ou percentual fora de 0–100 é recusado",
+   put(c6, tf, "registros", "rteste104", {**base_ete, "nivel": 0.25, "atendimento": {"coleta": 20, "tratamento": 30}}).status_code == 400
+   and put(c6, tf, "registros", "rteste105", {**base_ete, "nivel": 0.25, "atendimento": {"coleta": 120, "tratamento": 30}}).status_code == 400)
+ok("nível 1 sem os quatro documentos é recusado",
+   put(c6, tf, "registros", "rteste106", {**base_ete, "nivel": 1, "atendimento": {"coleta": 90, "tratamento": 40},
+       "arquivos": [{"id": anexo(c6, tf, "declaracao.pdf"), "cat": "declaracao"}]}).status_code == 400)
+ok("tipo de documento desconhecido é recusado",
+   put(c6, tf, "registros", "rteste107", {**base_ete, "nivel": 0.5, "atendimento": {"coleta": 45, "tratamento": 20},
+       "arquivos": [{"id": anexo(c6, tf, "x.pdf"), "cat": "outro"}]}).status_code == 400)
+docs4 = [{"id": anexo(c6, tf, f"{k}.pdf"), "cat": k} for k in ("declaracao", "relatorio", "art", "suporte")]
+r = put(c6, tf, "registros", "rteste108", {**base_ete, "nivel": 1, "atendimento": {"coleta": 92, "tratamento": 41}, "arquivos": docs4})
+ok("nível 1 com meta atingida e os quatro documentos é aceito, com o tipo de cada documento",
+   r.status_code == 200 and [f["cat"] for f in r.get_json()["doc"]["arquivos"]] == ["declaracao", "relatorio", "art", "suporte"])
 ok("busca de usuários só para o gestor", c6.get("/enquadramento/api/usuarios?q=fulana").status_code == 403
    and cg.get("/enquadramento/api/usuarios?q=fulana").get_json()["usuarios"][0]["id"] == "fulana.teste@meioambiente.mg.gov.br")
 if MODO == "supabase":

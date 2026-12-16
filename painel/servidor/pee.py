@@ -16,6 +16,29 @@ NIVEIS = (0.25, 0.5, 0.75, 1.0)
 CHAVE_REGISTRO = re.compile(r"r[0-9a-z]{6,30}")
 CHAVE_ANEXO = re.compile(r"[0-9a-f]{32}")
 DATA = re.compile(r"\d{4}-\d{2}-\d{2}")
+# comprovação do percentual de atendimento por ETE (ações de esgotamento urbano: indicadores ETE e COB)
+INDICADORES_ESGOTO = ("ETE", "COB")
+CATEGORIAS_ETE = {"declaracao": "Declaração municipal", "relatorio": "Relatório técnico", "art": "ART",
+                  "suporte": "Documentos de suporte"}
+_SO = re.compile(r"(\d+(?:[.,]\d+)?)\s*%\s*da popula[çc][ãa]o urbana apenas com coleta", re.I)
+_CT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%\s*(?:da popula[çc][ãa]o urbana\s*)?com coleta e tratamento", re.I)
+_TR = re.compile(r"coleta e transporte para (\d+(?:[.,]\d+)?)\s*%", re.I)
+
+def metas_atendimento(desc):
+    """Metas do PEE lidas da descrição da ação: coleta = só coleta + coleta e tratamento; tratamento = coleta e tratamento.
+    Mesma leitura da página (metasAtend). None quando o PEE não traz os percentuais."""
+    n = lambda m: float(m.group(1).replace(",", "."))
+    ct, so, tr = _CT.search(desc or ""), _SO.search(desc or ""), _TR.search(desc or "")
+    if ct: return {"coleta": min(100.0, n(ct) + (n(so) if so else 0.0)), "tratamento": n(ct)}
+    if tr: return {"coleta": n(tr), "tratamento": n(tr)}
+    return None
+
+def nivel_pela_meta(metas, coleta, tratamento):
+    """Nível pela meta: atingimento = menor razão declarado/meta; nível = quarto inteiro abaixo (0 a 1)."""
+    if not metas or coleta is None or tratamento is None: return None
+    rz = [v / metas[k] for k, v in (("coleta", coleta), ("tratamento", tratamento)) if metas[k] > 0]
+    if not rz: return None
+    return int(min(1.0, *rz) * 4 + 1e-9) / 4
 
 class Recusado(Exception):
     """Gravação recusada: status HTTP e mensagem para a pessoa."""
@@ -25,7 +48,7 @@ class Recusado(Exception):
 # ------------------------------------------------------------------ catálogo de ações (público; vai no Git)
 class Catalogo:
     def __init__(self, caminho):
-        self.caminho = caminho; self._m = None; self.acoes = {}; self.bacias = set()
+        self.caminho = caminho; self._m = None; self.acoes = {}; self.bacias = set(); self.dados = {}
 
     def _carregar(self):
         m = os.path.getmtime(self.caminho)
@@ -33,11 +56,15 @@ class Catalogo:
             with open(self.caminho, encoding="utf-8") as f:
                 C = json.load(f)
             self.acoes = {a["id"]: a["b"] for a in C["acoes"]}
+            self.dados = {a["id"]: a for a in C["acoes"]}
             self.bacias = set(C["bacias"])
             self._m = m
 
     def bacia_da_acao(self, acao):
         self._carregar(); return self.acoes.get(acao)
+
+    def acao(self, acao):
+        self._carregar(); return self.dados.get(acao) or {}
 
     def tem_bacia(self, b):
         self._carregar(); return b in self.bacias
@@ -90,9 +117,39 @@ def preparar(colecao, chave, d, u, reg, ST, cat):
             fid = f.get("id") if isinstance(f, dict) else None
             meta = ST.anexo_meta(fid) if isinstance(fid, str) and CHAVE_ANEXO.fullmatch(fid) else None
             if not meta or meta.get("autor") != u: raise Recusado(400, "arquivo anexado não encontrado")
-            arqs.append({"id": fid, "url": f"/enquadramento/anexos/{fid}", "nome": meta["nome"], "tipo": meta["tipo"]})
-        return {"acao": acao, "bacia": bacia, "nivel": nivel(d.get("nivel")), "data": data,
-                "desc": texto(d, "desc", 5000, obrigatorio=True), "arquivos": arqs, "autor": u, "criado": agora_ms()}
+            cat_ = f.get("cat") or ""
+            if cat_ and cat_ not in CATEGORIAS_ETE: raise Recusado(400, "tipo de documento inválido")
+            arqs.append({"id": fid, "url": f"/enquadramento/anexos/{fid}", "nome": meta["nome"], "tipo": meta["tipo"], "cat": cat_})
+        niv = nivel(d.get("nivel"))
+        doc = {"acao": acao, "bacia": bacia, "nivel": niv, "data": data,
+               "desc": texto(d, "desc", 5000, obrigatorio=True), "arquivos": arqs, "autor": u, "criado": agora_ms()}
+        A = cat.acao(acao)
+        esgoto = A.get("niv") in INDICADORES_ESGOTO
+        if not esgoto and (d.get("atendimento") or any(a["cat"] for a in arqs)):
+            raise Recusado(400, "percentual de atendimento só vale para ações de esgotamento urbano")
+        if esgoto:
+            t = d.get("atendimento") or {}
+            if not isinstance(t, dict): raise Recusado(400, "percentual de atendimento inválido")
+            def pct(k):
+                v = t.get(k)
+                if v is None or v == "": return None
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
+                    raise Recusado(400, "percentual de atendimento deve ficar entre 0 e 100")
+                return round(float(v), 1)
+            col, tra = pct("coleta"), pct("tratamento")
+            if col is not None and tra is not None and tra > col:
+                raise Recusado(400, "o percentual com tratamento não pode passar do percentual com coleta")
+            ete = texto(t, "ete", 120)
+            if col is not None or tra is not None or ete:
+                doc["atendimento"] = {"coleta": col, "tratamento": tra, "ete": ete}
+            calc = nivel_pela_meta(metas_atendimento(A.get("desc")), col, tra)
+            if calc is not None and calc >= 0.25 and niv != calc:
+                raise Recusado(400, f"o nível deve ser {str(calc).replace('.', ',')}, conforme o percentual declarado em relação à meta")
+            if niv == 1.0:
+                if col is None or tra is None: raise Recusado(400, "no nível 1, informe os percentuais de coleta e de tratamento")
+                falta = [n for k, n in CATEGORIAS_ETE.items() if not any(a["cat"] == k for a in arqs)]
+                if falta: raise Recusado(400, "no nível 1, anexe: " + ", ".join(falta))
+        return doc
 
     if colecao == "validacoes":
         if not e_validador(u, reg, config): raise Recusado(403, "você não está na lista de validadores")
