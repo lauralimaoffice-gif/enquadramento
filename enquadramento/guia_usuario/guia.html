@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Guia do usuário — Painel de Acompanhamento dos PEEs</title>
+<style>
+@page{size:A4;margin:22mm 18mm 20mm 18mm;
+  @bottom-left{content:"Igam · Painel de Acompanhamento dos PEEs — Guia do usuário";font:8.5pt Inter,Segoe UI,sans-serif;color:#5F6062}
+  @bottom-right{content:counter(page) " / " counter(pages);font:8.5pt Inter,Segoe UI,sans-serif;color:#5F6062}}
+@page:first{margin:0;@bottom-left{content:none}@bottom-right{content:none}}
+:root{--a1:#3E6071;--a2:#61C0DF;--a3:#94C6D6;--a4:#9FCDFB;--lim:#C3E330;--gra:#323332;--ink:#272833;--mut:#5F6062;--line:#D9D9D9;--soft:#F6F6F6}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:10.5pt/1.5 Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+h1,h2,h3{color:var(--a1);line-height:1.2}
+h2{font-size:16pt;margin:0 0 3.5mm;padding-bottom:2mm;border-bottom:3px solid var(--lim);break-after:avoid}
+h3{font-size:12pt;margin:6mm 0 2mm;break-after:avoid}
+p{margin:0 0 2.6mm}
+ul,ol{margin:0 0 3mm;padding-left:6mm}li{margin:0 0 1.2mm}
+b,strong{color:var(--gra)}
+.sec{margin-top:9mm}
+.sec.np{break-before:page;margin-top:0}
+.lead{font-size:11.5pt;color:var(--gra)}
+table{width:100%;border-collapse:collapse;margin:2mm 0 4mm;font-size:9.6pt;break-inside:avoid}
+th{background:var(--a1);color:#fff;text-align:left;font-weight:600;padding:2mm 2.4mm}
+td{padding:1.8mm 2.4mm;border-bottom:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:var(--soft)}
+td.c,th.c{text-align:center}
+.sim{color:#0a7d0a;font-weight:600}.nao{color:#9a9a9a}
+.box{border-left:4px solid var(--a2);background:#EEF7FB;padding:3mm 4mm;margin:3mm 0 4mm;break-inside:avoid}
+.box.lim{border-color:var(--lim);background:#F7FBE4}
+.box b:first-child{color:var(--a1)}
+.ui{display:inline-block;border:1px solid var(--a3);background:#fff;border-radius:3px;padding:0 1.6mm;font-weight:600;color:var(--a1);font-size:9.4pt;white-space:nowrap}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps>li{counter-increment:s;position:relative;padding-left:10mm;margin-bottom:2.4mm}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:-.2mm;width:6.4mm;height:6.4mm;border-radius:50%;background:var(--a1);color:#fff;font-weight:700;font-size:9pt;display:flex;align-items:center;justify-content:center}
+/* fluxo */
+.flow{display:flex;align-items:stretch;gap:0;margin:4mm 0 5mm;break-inside:avoid}
+.flow .n{flex:1;border:1.5px solid var(--a1);border-radius:6px;padding:3mm;background:#fff;font-size:9.4pt}
+.flow .n h4{margin:0 0 1mm;font-size:10pt;color:var(--a1)}
+.flow .n.ag{border-color:var(--a2)}.flow .n.ig{border-color:var(--a1);background:#EEF3F5}.flow .n.ok{border-color:#7da21a;background:#F7FBE4}
+.flow .ar{width:8mm;display:flex;align-items:center;justify-content:center;color:var(--a1);font-size:16pt}
+.tag{display:inline-block;font-size:8pt;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:var(--a2);padding:.4mm 1.8mm;border-radius:2px;margin-bottom:1mm}
+.tag.ig{background:var(--a1)}.tag.ok{background:#7da21a}
+/* capa */
+.capa{height:297mm;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.gov{background:var(--gra);color:#fff;padding:5mm 18mm;font-size:9pt;display:flex;gap:6mm}
+.gov b{color:#fff}
+.capa .topo{padding:22mm 18mm 0}
+.capa .topo img{width:62mm}
+.capa .meio{margin-top:auto;background:var(--a1);color:#fff;padding:26mm 18mm 24mm;position:relative}
+.capa .meio::before{content:"";position:absolute;left:18mm;top:0;width:34mm;height:5px;background:var(--lim)}
+.capa h1{color:#fff;font-size:30pt;margin:0 0 5mm;letter-spacing:-.01em}
+.capa .sub{font-size:14pt;color:#DDEFF6;margin:0 0 10mm}
+.capa .pub{font-size:10pt;color:#cfe3ea}
+.capa .faixa{height:9mm;background:linear-gradient(90deg,var(--a2) 0 55%,var(--a4) 55% 80%,var(--lim) 80%)}
+.capa .ind{padding:12mm 18mm 0;font-size:11pt;color:var(--gra)}
+.capa .ind ol{columns:2;column-gap:12mm;padding-left:5mm;margin-top:3mm}
+.capa .ind h3{margin:0;color:var(--a1)}
+.legenda{display:flex;flex-wrap:wrap;gap:2mm 5mm;font-size:9pt;margin:1mm 0 3mm}
+.legenda i{display:inline-block;width:9mm;height:2.6mm;border-radius:1px;vertical-align:middle;margin-right:1.5mm}
+.legenda i.dot{width:3.4mm;height:3.4mm;border-radius:50%;border:1.5px solid #323332}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+.small{font-size:9pt;color:var(--mut)}
+.lado{display:grid;grid-template-columns:1fr 43%;gap:6mm;align-items:start;break-inside:avoid}
+figure{margin:3mm 0 4mm;break-inside:avoid}
+figure img{width:100%;display:block;border:1px solid var(--line);border-radius:4px;box-shadow:0 1px 3px #0001}
+figcaption{font-size:8.8pt;color:var(--mut);margin-top:1.6mm}
+figcaption b{color:var(--a1)}
+</style></head><body>
+
+<!-- CAPA -->
+<section class="capa">
+  <div class="gov"><b>Governo de Minas Gerais</b><span>SISEMA · Sistema Estadual de Meio Ambiente e Recursos Hídricos</span></div>
+  <div class="topo"><img src="../../painel/assets/igam-logo.svg" alt="Igam — Instituto Mineiro de Gestão das Águas"></div>
+  <div class="ind">
+    <h3>Conteúdo</h3>
+    <ol><li>Para que serve o painel</li><li>Como acessar</li><li>Perfis: quem faz o quê</li><li>Navegar pelo painel</li><li>Agência de Bacia: comprovação semestral</li><li>IGAM: validação das comprovações</li><li>Dúvidas frequentes</li></ol>
+  </div>
+  <div class="meio">
+    <h1>Painel de Acompanhamento dos PEEs</h1>
+    <p class="sub">Efetivação do Enquadramento dos corpos de água de Minas Gerais<br><b style="color:#fff">Guia do usuário</b> — Agências de Bacia e IGAM</p>
+    <p class="pub">Instituto Mineiro de Gestão das Águas · Versão 1 · Dezembro de 2026</p>
+  </div>
+  <div class="faixa"></div>
+</section>
+
+<!-- 1 -->
+<section class="sec np">
+<h2>1. Para que serve o painel</h2>
+<p class="lead">O painel acompanha a execução dos Programas de Efetivação do Enquadramento (PEEs) das 12 bacias mineiras que têm programa: DO1 a DO6, SF2, SF4, SM1, MU1, GD1 e GD2.</p>
+<p>As Agências de Bacia comprovam, a cada semestre, o que foi feito em cada ação do PEE. O IGAM confere os documentos e valida. O avanço da bacia só sobe com a validação do IGAM.</p>
+
+<div class="flow">
+  <div class="n ag"><span class="tag">Agência de Bacia</span><h4>Registra a comprovação</h4>Nível alcançado, data, evidência e documentos, no semestre de referência.</div>
+  <div class="ar">→</div>
+  <div class="n ig"><span class="tag ig">IGAM</span><h4>Confere e valida</h4>Valida o nível ou devolve com parecer. Quem registrou não valida.</div>
+  <div class="ar">→</div>
+  <div class="n ok"><span class="tag ok">Painel</span><h4>Atualiza o avanço</h4>A nota validada entra na ação, no programa, na bacia e no mapa.</div>
+</div>
+
+<p>Com isso, o painel mostra:</p>
+<ul>
+  <li>o avanço <b>previsto</b> e o <b>realizado</b> (validado) de cada bacia, programa e ação;</li>
+  <li>as ações em atraso e as que estão sem comprovação no semestre;</li>
+  <li>o mapa dos trechos de rio, colorido pelo avanço, com as estações de monitoramento da qualidade das águas do IGAM.</li>
+</ul>
+
+<h2 style="margin-top:8mm">2. Como acessar</h2>
+<p>O acesso é restrito: só entra quem recebeu usuário do gestor do painel, no IGAM. Não há cadastro pela própria página.</p>
+<ol class="steps">
+  <li>Abra o endereço do painel informado pelo IGAM e entre com seu <b>usuário</b> (em geral, o e-mail) e a <b>senha inicial</b> que você recebeu.</li>
+  <li>No primeiro acesso, o painel pede uma senha nova: pelo menos 10 caracteres, com letras e números, diferente do e-mail. A senha inicial vale poucos dias.</li>
+  <li>Depois de entrar, seu nome e seu perfil aparecem no alto da página — por exemplo, “· IGAM” ou o nome da sua Agência.</li>
+</ol>
+<div class="box"><b>Senha.</b> Para trocar, use <span class="ui">Trocar senha</span>; para sair, <span class="ui">Sair</span>, ambos no alto da página. Esqueceu a senha ou o perfil está errado? Fale com o gestor do painel. Ninguém, nem o gestor, consegue ver a sua senha: ele só gera uma nova senha inicial.</div>
+</section>
+
+<!-- 3 -->
+<section class="sec">
+<h2>3. Perfis: quem faz o quê</h2>
+<p>Cada usuário tem um perfil: <b>Agência de Bacia</b> ou <b>IGAM</b>. Todos veem o painel inteiro; o perfil define o que cada um registra e valida.</p>
+<table>
+  <tr><th>O que</th><th class="c">Agência de Bacia</th><th class="c">IGAM</th><th class="c">Gestor do painel (IGAM)</th></tr>
+  <tr><td>Consultar bacias, ações e mapa</td><td class="c sim">Sim</td><td class="c sim">Sim</td><td class="c sim">Sim</td></tr>
+  <tr><td>Registrar comprovação semestral</td><td class="c">Só nas bacias da sua agência</td><td class="c">Só nas bacias sem agência</td><td class="c">Só nas bacias sem agência</td></tr>
+  <tr><td>Validar ou devolver comprovação</td><td class="c nao">Não</td><td class="c">Sim, se estiver na lista de validadores</td><td class="c sim">Sim</td></tr>
+  <tr><td>Validação IGAM por ano e prazo pactuado</td><td class="c nao">Não</td><td class="c nao">Não</td><td class="c sim">Sim</td></tr>
+  <tr><td>Síntese da análise crítica e lista de validadores</td><td class="c nao">Não</td><td class="c nao">Não</td><td class="c sim">Sim</td></tr>
+</table>
+
+<h3>Bacias e responsáveis</h3>
+<table>
+  <tr><th>Bacias</th><th>Quem registra</th><th>Quem valida</th></tr>
+  <tr><td>DO1 a DO6 (rio Doce)</td><td>AGEVAP</td><td>IGAM</td></tr>
+  <tr><td>SF2 (rio Pará)</td><td>Agência Peixe Vivo</td><td>IGAM</td></tr>
+  <tr><td>SF4, SM1, MU1, GD1, GD2</td><td>IGAM</td><td>IGAM, por outra pessoa</td></tr>
+</table>
+<div class="box lim"><b>Regras gerais.</b> Ninguém valida a própria comprovação. Usuário sem perfil definido só consulta. Se a sua bacia ou agência estiver errada, fale com o gestor do painel.</div>
+</section>
+
+<!-- 4 -->
+<section class="sec">
+<h2>4. Navegar pelo painel</h2>
+<p>Tudo começa pela escolha da bacia, nos botões do alto: <span class="ui">Todas</span> ou uma bacia (<span class="ui">DO1</span>, <span class="ui">SF2</span>…). As seções abaixo passam a mostrar só aquela bacia.</p>
+<table>
+  <tr><th style="width:36%">Seção</th><th>O que mostra</th></tr>
+  <tr><td><b>Implementação dos Programas</b></td><td>Avanço realizado (validado) e previsto para hoje, em %, e o custo previsto</td></tr>
+  <tr><td><b>Mapa de efetivação dos trechos</b></td><td>Trechos de rio coloridos pelo avanço das ações ligadas a eles; hoje disponível na DO1</td></tr>
+  <tr><td><b>Curva de avanço</b></td><td>Avanço previsto × realizado, ano a ano, até o horizonte do PEE</td></tr>
+  <tr><td><b>Status das ações</b></td><td>Ações não iniciadas, em execução, concluídas, em atraso ou não executadas</td></tr>
+  <tr><td><b>Visão geral por bacia</b></td><td>Comparação entre as 12 bacias (com <span class="ui">Todas</span> escolhido)</td></tr>
+  <tr><td><b>Ações previstas</b></td><td>Lista das ações, com filtros e agrupamento</td></tr>
+  <tr><td><b>Prestação semestral</b></td><td>Ações com e sem comprovação no semestre em curso e no anterior</td></tr>
+  <tr><td><b>Validação pelo IGAM</b></td><td>Fila das comprovações pendentes, devolvidas e validadas</td></tr>
+  <tr><td><b>Síntese da análise crítica</b></td><td>Constatações e recomendações da bacia, escritas pelo gestor</td></tr>
+</table>
+
+<figure><img src="cap_curva.png" alt="Curva de avanço do PEE da DO1 e status das ações"><figcaption><b>Figura 1 — Gráfico de acompanhamento.</b> Curva de avanço da DO1: previsto (tracejado cinza), validado pelo IGAM (azul) e declarado (pontilhado); ao lado, o status das ações.</figcaption></figure>
+<h3>Mapa</h3>
+<p>Clique num trecho (ou escolha em <span class="ui">Escolher trecho</span>) para ver o avanço, as metas de classe e as ações do trecho. Clique de novo na aba da bacia para voltar à bacia inteira.</p>
+<div class="legenda"><span><b>Trechos:</b></span>
+  <span><i style="background:#d03b3b"></i>0% · não efetivado</span><span><i style="background:#9FCDFB"></i>1–24%</span><span><i style="background:#5a95b8"></i>25–49%</span><span><i style="background:#2c668c"></i>50–74%</span><span><i style="background:#12304a"></i>75–99%</span><span><i style="background:#0a7d0a"></i>100% · efetivado</span></div>
+<div class="legenda"><span><b>Estações IGAM (IQA do último ano):</b></span>
+  <span><i class="dot" style="background:#0066FF"></i>Excelente</span><span><i class="dot" style="background:#00B050"></i>Bom</span><span><i class="dot" style="background:#FFE600"></i>Médio</span><span><i class="dot" style="background:#FF8C00"></i>Ruim</span><span><i class="dot" style="background:#E60000"></i>Muito ruim</span></div>
+<p>Clique numa estação para ver a descrição e o IQA dos últimos anos. As caixas acima do mapa ligam e desligam as estações e as classes do enquadramento.</p>
+<figure style="width:78%;margin-left:auto;margin-right:auto"><img src="cap_mapa_c.png" alt="Mapa de efetivação dos trechos da DO1 com o trecho Rio Santana selecionado"><figcaption><b>Figura 2 — Mapa de efetivação.</b> Trecho DO1-46 (Rio Santana) selecionado: à direita, avanço, classe meta, ações e municípios do trecho. Os pontos são estações do IGAM.</figcaption></figure>
+
+<h3>Lista de ações e ficha da ação</h3>
+<p>Filtre por componente, programa, município, trecho, horizonte ou status, e agrupe como preferir. Clique no nome de uma ação para abrir a <b>ficha</b>: descrição, metas, prazo, custo, comprovações e a Validação IGAM.</p>
+<div class="box"><b>Nota da ação.</b> Vai de 0 a 1, em marcos de 0,25 — por exemplo, 0,25 = projeto e recursos garantidos; 1 = meta cumprida. A ficha mostra o que significa cada marco naquela ação. Só conta a nota validada pelo IGAM.</div>
+<p class="small">No alto da página, <span class="ui">Imprimir / PDF</span> gera a versão para impressão e <span class="ui">Tema escuro</span> troca as cores.</p>
+</section>
+
+<!-- 5 -->
+<section class="sec">
+<h2>5. Agência de Bacia: comprovação semestral</h2>
+<p class="lead">A cada semestre, a Agência registra uma comprovação para cada ação ainda não concluída da sua bacia.</p>
+<p>Vale o semestre em curso ou o anterior. Em dezembro de 2026, por exemplo: 2026/2º ou 2026/1º.</p>
+<div class="lado"><div><ol class="steps">
+  <li>Escolha a bacia e veja, em <b>Prestação semestral</b>, as ações pendentes. Clique numa delas para abrir a ficha.</li>
+  <li>No fim da ficha, em <b>Registrar comprovação</b>, preencha:
+    <ul style="margin-top:1.5mm">
+      <li><span class="ui">Semestre de referência</span></li>
+      <li><span class="ui">Nível alcançado</span> — de 0,25 a 1, conforme os marcos da ação;</li>
+      <li><span class="ui">Data da execução</span> — não pode ser futura nem passar do fim do semestre escolhido;</li>
+      <li><span class="ui">Descrição da evidência</span> — o que foi feito, número do documento (licença, ofício, contrato, ART) e quem forneceu;</li>
+      <li>os arquivos de comprovação, em PDF ou imagem.</li>
+    </ul></li>
+  <li>Clique em <span class="ui">Salvar comprovação</span>. Ela fica como <b>Pendente de validação</b> até o IGAM analisar.</li>
+</ol></div><figure style="margin:0"><img src="cap_comprovacao_c.png" alt="Formulário de registro da comprovação semestral"><figcaption><b>Figura 3 — Etapa de acompanhamento: registro da comprovação.</b> Ação de ETE em Abre Campo: semestre, nível, data, evidência e percentuais declarados; o nível 0,75 foi calculado pela meta.</figcaption></figure>
+</div>
+<div class="box">Enquanto não for validada, você pode <b>excluir</b> a própria comprovação e registrar outra. Se o IGAM <b>devolver</b>, o parecer explica o que falta: corrija e registre de novo.</div>
+
+<h3>Ações de esgotamento sanitário urbano (ETE)</h3>
+<p>Nessas ações, a ficha mostra a meta do PEE separada em <b>coleta de esgoto</b> e <b>coleta e tratamento</b>, e o formulário ganha o bloco <b>Percentual de atendimento por ETE</b>, com quatro documentos:</p>
+<table>
+  <tr><th style="width:28%">Documento</th><th>O que é</th></tr>
+  <tr><td><b>Declaração municipal</b></td><td>Assinada pelo representante legal do município, com os percentuais de coleta e de coleta e tratamento</td></tr>
+  <tr><td><b>Relatório técnico</b></td><td>De profissional habilitado, com memória de cálculo, metodologia e população atendida</td></tr>
+  <tr><td><b>ART</b></td><td>Anotação de Responsabilidade Técnica do relatório</td></tr>
+  <tr><td><b>Documentos de suporte</b></td><td>Dados do prestador, cadastro de economias ativas, mapa da área de contribuição da ETE</td></tr>
+</table>
+<div class="box lim"><b>Nível calculado pela meta.</b> Ao digitar os percentuais da declaração, o painel compara cada um com a meta, usa o menor e arredonda para baixo em quartos. Exemplo: 70% de coleta e 25% de tratamento, para metas de 88% e 31%, dão 80% da meta → nível 0,75. Abaixo de 25% da meta, escolha o nível pela etapa da obra. <b>No nível 1</b>, os dois percentuais e os quatro documentos são obrigatórios.</div>
+</section>
+
+<!-- 6 -->
+<section class="sec">
+<h2>6. IGAM: validação das comprovações</h2>
+<p class="lead">O IGAM confere cada comprovação enviada pelas Agências. A nota da ação só conta depois dessa validação.</p>
+<ol class="steps">
+  <li>Em <b>Validação pelo IGAM</b>, abra a aba <span class="ui">Pendentes</span> e clique na ação. As mais antigas aparecem primeiro.</li>
+  <li>Na comprovação, abra os arquivos e marque os <b>documentos conferidos</b>.</li>
+  <li>Escolha a decisão: <span class="ui">Validar</span>, com o nível validado — igual ou menor que o declarado, nunca maior — ou <span class="ui">Devolver</span>, quando falta documento ou informação.</li>
+  <li>Preencha o órgão, o número do processo SEI (se houver) e o <b>parecer</b>. O parecer é obrigatório ao devolver ou ao reduzir o nível.</li>
+  <li>Salve. O painel registra quem validou e quando, e guarda o histórico de cada análise.</li>
+</ol>
+<div class="box">Você não valida uma comprovação registrada por você: outra pessoa do IGAM valida. Só valida quem tem perfil IGAM e está na lista de validadores definida pelo gestor.</div>
+
+<h3>Validação IGAM por ano (gestor do painel)</h3>
+<p>Na ficha de cada ação, a seção <b>Validação IGAM</b> traz o prazo pactuado, uma observação geral e uma linha por ano, do início do PEE ao horizonte final (na DO1, de 2024 a 2042). Em cada ano, o gestor registra:</p>
+<table>
+  <tr><th style="width:28%">Campo</th><th>Conteúdo</th></tr>
+  <tr><td><b>Nível validado</b></td><td>0; 0,25; 0,50; 0,75 ou 1</td></tr>
+  <tr><td><b>Situação</b></td><td>No prazo, em atraso, concluída ou não executada</td></tr>
+  <tr><td><b>Parecer</b></td><td>Justificativa da avaliação do ano</td></tr>
+</table>
+<p>O nível do ano validado mais recente passa a ser a nota da ação, no lugar da nota das comprovações. A situação “não executada” no último ano marca a ação como não executada. Só dá para preencher anos até o ano atual.</p>
+</section>
+
+<!-- 7 -->
+<section class="sec">
+<h2>7. Dúvidas frequentes</h2>
+<table>
+  <tr><th style="width:36%">Situação</th><th>O que fazer</th></tr>
+  <tr><td>Não aparece o formulário para registrar</td><td>A bacia não é da sua agência, ou seu perfil não foi definido. A ficha da ação diz o motivo. Fale com o gestor.</td></tr>
+  <tr><td>O semestre que preciso não aparece</td><td>Só valem o semestre em curso e o anterior. Para semestres mais antigos, fale com o gestor.</td></tr>
+  <tr><td>O nível ficou travado</td><td>Em ações de ETE, o nível vem dos percentuais declarados. Confira os percentuais.</td></tr>
+  <tr><td>Registrei com erro</td><td>Exclua a comprovação (só enquanto não validada) e registre de novo.</td></tr>
+  <tr><td>A nota da ação não subiu</td><td>A nota só muda depois da validação do IGAM. Veja a situação na ficha da ação.</td></tr>
+  <tr><td>Arquivo recusado</td><td>Só PDF ou imagem (PNG, JPG, GIF, WebP), dentro do limite de tamanho mostrado no formulário.</td></tr>
+  <tr><td>Esqueci a senha ou fui bloqueado</td><td>O gestor do painel gera uma nova senha inicial.</td></tr>
+</table>
+<div class="box"><b>Suporte.</b> Gestor do Painel de Acompanhamento dos PEEs — Instituto Mineiro de Gestão das Águas (Igam). Contato: a definir.</div>
+</section>
+</body></html>

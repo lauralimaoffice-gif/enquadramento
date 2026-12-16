@@ -234,6 +234,13 @@ limpar_tentativas(); cg = A.app.test_client(); t = csrf(cg); cg.post("/login", d
 tg, tf = token_pee(cg), token_pee(c6)        # gestor (teste.igam) e técnica comum (fulana)
 ok("dados do painel dos PEEs sem login: 401", all(anon.get(u).status_code == 401 for u in
    ("/enquadramento/catalogo.json", "/enquadramento/mapa/DO1.json", "/enquadramento/api/estado", "/enquadramento/anexos/" + "0" * 32)))
+r = anon.get("/enquadramento/guia.pdf")
+ok("guia do usuário sem login vai para o login", r.status_code == 302 and "/login" in r.headers["Location"])
+r = c6.get("/enquadramento/guia.pdf")
+ok("guia do usuário abre logado, em PDF, inline", r.status_code == 200 and r.data[:5] == b"%PDF-" and r.mimetype == "application/pdf"
+   and r.headers["Content-Disposition"].startswith("inline"))
+ok("página real do painel tem o botão do guia do usuário",
+   'href="/enquadramento/guia.pdf"' in open(os.path.join(os.path.dirname(SRV), "servidor", "enquadramento.html"), encoding="utf-8").read())
 ok("catálogo e traçado abrem logado", c6.get("/enquadramento/catalogo.json").get_json()["acoes"][0]["id"] == "DO1-ficticia-CU"
    and c6.get("/enquadramento/mapa/DO1.json").get_json()["trechos"][0]["id"] == "DO1-1")
 ok("traçado: nome de bacia inválido ou inexistente dá 404", c6.get("/enquadramento/mapa/..%2fsecret_key.json").status_code == 404

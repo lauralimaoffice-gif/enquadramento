@@ -22,7 +22,7 @@ e o Leaflet (unpkg, com SRI) vêm da internet.
 Rodar localmente:  python painel/servidor/app.py   ->  http://127.0.0.1:8080
 """
 import os, re, sys, secrets, time, hashlib, datetime as dt
-from flask import Flask, request, session, redirect, url_for, render_template, abort, Response, g
+from flask import Flask, request, session, redirect, url_for, render_template, abort, Response, g, send_file
 from markupsafe import escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -310,6 +310,18 @@ def _logado_ou_401():
 
 def _recusa(e):
     return {"erro": e.msg}, e.status
+
+ENQ_GUIA = os.path.join(BASE, "guia", "Guia_do_Usuario_Painel_PEEs.pdf")
+
+@app.get("/enquadramento/guia.pdf")
+def enquadramento_guia():
+    """Guia do usuário (PDF), só para quem está logado."""
+    u, resp = exigir_login()
+    if resp: return resp
+    if not os.path.exists(ENQ_GUIA): abort(404)
+    r = send_file(ENQ_GUIA, mimetype="application/pdf", download_name="Guia_do_Usuario_Painel_PEEs.pdf", max_age=0)
+    r.headers["Content-Disposition"] = 'inline; filename="Guia_do_Usuario_Painel_PEEs.pdf"'
+    return r
 
 @app.get("/enquadramento/catalogo.json")
 def enquadramento_catalogo():

@@ -29,12 +29,14 @@
 !/enquadramento/build_mapa_enquadramento.py
 !/enquadramento/estacoes_monitoramento.py
 !/enquadramento/GUIA_ENQUADRAMENTO.md
+!/enquadramento/guia_usuario/
 
 # trava final: mesmo dentro das pastas permitidas, estes nunca sobem
 *.xlsx
 *.xls
 *.csv
 *.pdf
+!/painel/servidor/guia/Guia_do_Usuario_Painel_PEEs.pdf
 usuarios*.json
 secret_key
 .env
