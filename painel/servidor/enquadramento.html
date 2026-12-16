@@ -265,14 +265,19 @@ textarea{min-height:120px;resize:vertical}
 .qtabs button[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
 .vlist{list-style:none;padding:0;margin:8px 0}.vlist li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 </style>
+<section class="band" id="semSec" hidden><div class="wrap">
+  <h2 id="semT">Prestação semestral</h2>
+  <p class="mut" style="margin:0" id="semS">As Agências de Bacia registram as comprovações a cada semestre; o IGAM valida. Ações sem comprovação no semestre ficam pendentes.</p>
+  <div class="semg" id="semG"></div>
+</div></section>
 <section class="band" id="qSec" hidden><div class="wrap">
-  <h2>Validação pelo órgão ambiental</h2>
+  <h2>Validação pelo IGAM</h2>
   <p class="mut" style="margin:0" id="qS">Comprovações enviadas pelos responsáveis aguardando conferência dos documentos. A nota da ação só conta depois de validada.</p>
   <div class="qtabs" id="qT"></div>
   <div class="scroll"><table class="stack" id="qTab"><thead><tr><th>Enviada em</th><th>Bacia</th><th>Ação</th><th class="r">Nível declarado</th><th>Arquivos</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
   <div id="adm" hidden style="margin-top:26px">
     <h3 style="font-size:18px">Validadores autorizados</h3>
-    <p class="note" style="margin-top:4px">Somente o gestor do painel altera esta lista. Os validadores escolhidos aqui precisam ter usuário no painel (usuarios.py).</p>
+    <p class="note" style="margin-top:4px">Somente o gestor do painel altera esta lista. Só valida quem tem perfil IGAM (usuarios.py igam &lt;usuario&gt;); usuários de Agência de Bacia na lista não validam.</p>
     <ul class="vlist" id="vL"></ul>
     <div class="filters" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)"><label>Buscar usuário do painel<input type="search" id="vS" placeholder="nome ou e-mail" autocomplete="off"></label><label>Órgão padrão nas validações<input id="vO" placeholder="Ex.: IGAM"></label></div>
     <ul class="vlist" id="vR"></ul>
@@ -327,6 +332,11 @@ dialog::backdrop{background:rgba(0,20,16,.45)}
 .docx .doc label{display:grid;gap:2px;font-weight:600}
 .atdv{font-size:14px;margin:6px 0}.atdv .num{font-weight:700}
 .arqcat{font-size:13px;color:var(--mut)}
+.sessao .perfil{font-weight:400;opacity:.85}
+.pill.sem{font-size:12px;padding:2px 8px}
+.semg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:14px}
+.semc{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg)}.semc h3{font-size:17px;margin:0 0 8px}
+.semp{columns:2 260px;font-size:14px;margin:8px 0 0;padding-left:18px}
 /* Validação IGAM por ano */
 .vigam{border-top:3px solid var(--g);margin-top:22px}
 table.vano{width:100%;border-collapse:collapse;font-size:14px;background:var(--bg)}
@@ -366,7 +376,19 @@ const fmtM=v=>'R$ '+(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' 
 const pct=v=>Math.round(v*100)+'%';
 let C=null,B='',page=0,stFilter='',db=null,user=null,assets=null,canAdmin=false,meId=null;
 let REG=[],AJ={},AN={},regsByAct={},VAL={},CFG={validadores:[]},isOwner=false;
-const isVal=()=>!!db&&(isOwner||(!!meId&&(CFG.validadores||[]).includes(meId)));
+const isVal=()=>!!db&&!!(ESTADO&&ESTADO.eu&&ESTADO.eu.validador);
+/* perfis: Agência de Bacia registra nas bacias dela; IGAM valida (e registra só onde não há agência) */
+const AGS=()=>(ESTADO&&ESTADO.agencias)||{};
+const agDaBacia=b=>Object.keys(AGS()).find(k=>(AGS()[k].bacias||[]).includes(b))||null;
+const agNome=k=>(AGS()[k]||{}).nome||'';
+function podeRegistrar(b){const eu=(ESTADO&&ESTADO.eu)||{};const dona=agDaBacia(b);
+  if(eu.perfil==='agencia')return dona===eu.agencia?null:`Sua agência (${agNome(eu.agencia)}) não atua na bacia ${b}.`;
+  if(eu.perfil==='igam')return dona?`Na bacia ${b} quem registra as comprovações é a ${agNome(dona)}; o IGAM valida.`:null;
+  return 'Seu perfil (IGAM ou Agência de Bacia) ainda não foi definido: peça ao gestor do painel.'}
+const semTxt=s=>s?s.replace(/^(\d{4})-(\d)$/,'$1/$2º semestre'):'';
+const SEMS=()=>(ESTADO&&ESTADO.semestres)||[];
+function semDe(d){return d?d.slice(0,4)+'-'+(+d.slice(5,7)<=6?1:2):''}
+function fimSem(s){return s.endsWith('-1')?s.slice(0,4)+'-06-30':s.slice(0,4)+'-12-31'}
 const VS={pend:['Pendente de validação','#f2a541'],ok:['Validada','#1f9d6b'],parc:['Validada com nível menor','#4fa3d1'],dev:['Devolvida com pendências','#ff6f59']};
 function vst(r){const v=VAL[r._id];if(!v||!v.status)return'pend';if(v.status==='devolvida')return'dev';return(+v.nivel<+r.nivel)?'parc':'ok'}
 const st={q:'',c:'',p:'',m:'',t:'',h:'',g:''};
@@ -463,7 +485,7 @@ let qf='pend';
 function queue(){if(!C)return;const show=!!db&&(isVal()||canAdmin);$('#qSec').hidden=!show;if(!show)return;
   const R=REG.filter(r=>!B||r.bacia===B);const cnt={pend:0,dev:0,ok:0,parc:0};for(const r of R)cnt[vst(r)]++;
   $('#qT').innerHTML=[['pend','Pendentes'],['dev','Devolvidas'],['ok','Validadas'],['parc','Nível reduzido']].map(([k,l])=>`<button data-qf="${k}" aria-pressed="${qf===k}">${l} (${cnt[k]})</button>`).join('');
-  $('#qS').textContent=(isVal()?'Você está autorizado a validar. ':'Você vê a fila, mas não está na lista de validadores. ')+'A nota da ação só conta depois de validada pelo órgão ambiental.';
+  $('#qS').textContent=(isVal()?'Você está autorizado a validar. ':(ESTADO&&ESTADO.eu.perfil==='agencia'?'Fila das comprovações: quem valida é o IGAM. ':'Você vê a fila, mas não está na lista de validadores. '))+'A nota da ação só conta depois de validada pelo IGAM.';
   const L=R.filter(r=>vst(r)===qf).sort((a,b)=>(a.criado||0)-(b.criado||0));
   $('#qTab tbody').innerHTML=L.slice(0,200).map(r=>{const a=C.acoes.find(x=>x.id===r.acao)||{tit:r.acao};const S=VS[vst(r)];
     return`<tr><td class="num">${esc(new Date(r.criado||0).toLocaleDateString('pt-BR'))}</td><td>${esc(r.bacia)}</td><td><button class="tbtn" data-a="${esc(r.acao)}">${esc(a.tit)}</button></td><td class="r num">${esc(String(r.nivel).replace('.',','))}</td><td class="num">${(r.arquivos||[]).length}</td><td><span class="pill"><span class="dot" style="background:${S[1]}"></span>${esc(S[0])}</span></td></tr>`}).join('')||'<tr><td colspan="6" class="mut">Nada nesta situação.</td></tr>'}
@@ -475,7 +497,18 @@ function analysis(){$('#anSec').hidden=!B;if(!B)return;const d=AN[B]||{};
   if(document.activeElement!==$('#anC'))$('#anC').value=d.c||'';if(document.activeElement!==$('#anR'))$('#anR').value=d.r||'';
   $('#anC').readOnly=$('#anR').readOnly=!canAdmin;$('#anSave').hidden=!canAdmin;
   $('#anMsg').textContent=canAdmin?(d.em?'Última gravação: '+new Date(d.em).toLocaleString('pt-BR'):''):'Somente leitura: apenas o gestor do painel altera a síntese.'}
-function render(){if(!C)return;chips();head();curve();stats();overview();filters();list();analysis();queue();mapa();if($('#dlg').open&&cur)detail(cur)}
+/* prestação semestral da bacia: ações com e sem comprovação no semestre em curso e no anterior */
+function semestral(){const sec=$('#semSec');if(!C||!B||!db||!SEMS().length){sec.hidden=true;return}sec.hidden=false;
+  const L=acts(B).filter(a=>status(a)!=='nex'&&nota(a)<1);const dona=agDaBacia(B);
+  $('#semT').textContent=`Prestação semestral – ${B}`;
+  $('#semS').textContent=(dona?`Quem registra nesta bacia: ${agNome(dona)}. `:'Bacia sem Agência de Bacia: quem registra é o IGAM. ')+'Cada ação ainda não concluída precisa de comprovação a cada semestre; o IGAM valida.';
+  $('#semG').innerHTML=SEMS().map((s,i)=>{const com=L.filter(a=>(regsByAct[a.id]||[]).some(r=>(r.semestre||semDe(r.data))===s));const pend=L.filter(a=>!com.includes(a));
+    const pv=pend.slice(0,60).map(a=>`<li><button class="tbtn" data-a="${esc(a.id)}">${esc(a.tit)}</button></li>`).join('');
+    return`<div class="semc"><h3>${semTxt(s)} <span class="mut">${i?'(anterior · ainda aceita registro)':'(em curso)'}</span></h3>
+      <div class="meter" aria-hidden="true"><b style="width:${L.length?com.length/L.length*100:0}%"></b></div>
+      <p style="margin:6px 0"><b class="num">${com.length}</b> de <span class="num">${L.length}</span> ações não concluídas com comprovação · <b class="num" style="color:${pend.length?'var(--coral)':'inherit'}">${pend.length}</b> pendente(s)</p>
+      ${pend.length?`<details><summary class="mut" style="cursor:pointer">Ver ações pendentes</summary><ul class="semp">${pv}</ul>${pend.length>60?`<p class="note">… e mais ${pend.length-60}.</p>`:''}</details>`:''}</div>`}).join('')}
+function render(){if(!C)return;chips();head();curve();stats();overview();filters();list();analysis();semestral();queue();mapa();if($('#dlg').open&&cur)detail(cur)}
 
 /* ---------- detalhe da ação ---------- */
 let cur=null;const names={};
@@ -521,12 +554,13 @@ function ajustaNivel(){const a=C.acoes.find(x=>x.id===cur);if(!a||!$('#ratg'))re
 const nomeArq=f=>(f.cat&&CAT_NOME[f.cat]?CAT_NOME[f.cat]+': ':'')+(f.nome||'arquivo');
 function card(r,nv){const st=vst(r),v=VAL[r._id]||{},S=VS[st];const arq=r.arquivos||[];const locked=st!=='pend'&&st!=='dev';
   const hist=(v.hist||[]).map(h=>`<li>${esc(new Date(h.em).toLocaleString('pt-BR'))} · ${esc(h.status==='devolvida'?'Devolvida':'Validada nível '+String(h.nivel).replace('.',','))} · ${esc(names[h.validador]||'Validador')}${h.parecer?': '+esc(h.parecer):''}</li>`).join('');
-  return`<div class="rg"><div class="h"><b>Nível declarado ${esc(String(r.nivel).replace('.',','))}</b><span class="num">${fmtD(r.data)}</span><span class="mut">por ${esc(names[r.autor]||'Alguém')}</span>${db&&(canAdmin||(r.autor===meId&&!locked))?`<button class="del" data-del="${esc(r._id)}">Excluir</button>`:''}</div>
+  return`<div class="rg"><div class="h"><b>Nível declarado ${esc(String(r.nivel).replace('.',','))}</b><span class="num">${fmtD(r.data)}</span><span class="mut">por ${esc(names[r.autor]||'Alguém')}${r.agencia?' · '+esc(agNome(r.agencia)||r.agencia):' · IGAM'}</span>${r.semestre?`<span class="pill sem">${esc(semTxt(r.semestre))}</span>`:''}${db&&(canAdmin||(r.autor===meId&&!locked))?`<button class="del" data-del="${esc(r._id)}">Excluir</button>`:''}</div>
   <div>${esc(r.desc)}</div>${atendHTML(r,C.acoes.find(x=>x.id===r.acao))}${arq.map(f=>`<div>📎 ${f.cat&&CAT_NOME[f.cat]?`<span class="arqcat">${esc(CAT_NOME[f.cat])}:</span> `:''}<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.nome||'arquivo')}</a>${(v.docs||[]).includes(f.id)?' <span class="mut">· conferido</span>':''}</div>`).join('')||'<div class="mut" style="font-size:14px">Sem arquivo anexado.</div>'}
-  <div class="vf"><div class="vh"><span class="pill"><span class="dot" style="background:${S[1]}"></span><b>${S[0]}</b></span><span class="mut" style="font-size:13px">Validação do órgão ambiental</span></div>
+  <div class="vf"><div class="vh"><span class="pill"><span class="dot" style="background:${S[1]}"></span><b>${S[0]}</b></span><span class="mut" style="font-size:13px">Validação do IGAM</span></div>
   ${v.status?`<dl class="kv vk"><dt>Órgão</dt><dd>${esc(v.orgao||'—')}</dd><dt>Validador</dt><dd>${esc(names[v.validador]||'—')} · ${esc(new Date(v.em).toLocaleString('pt-BR'))}</dd>${v.status==='validada'?`<dt>Nível validado</dt><dd class="num">${esc(String(v.nivel).replace('.',','))} — ${esc(nv[LV[LVN.indexOf(+v.nivel)]]||'')}</dd>`:''}${v.processo?`<dt>Processo / SEI</dt><dd>${esc(v.processo)}</dd>`:''}${v.parecer?`<dt>Parecer</dt><dd>${esc(v.parecer)}</dd>`:''}<dt>Documentos conferidos</dt><dd>${(v.docs||[]).length} de ${arq.length}</dd></dl>`:`<p class="note" style="margin:6px 0">Ainda não analisada. A nota da ação só sobe depois da validação.</p>`}
   ${hist?`<details><summary class="mut" style="cursor:pointer;font-size:14px">Histórico de análises</summary><ul style="font-size:14px;margin:6px 0">${hist}</ul></details>`:''}
-  ${isVal()?`<form class="form vform" data-reg="${esc(r._id)}"><b>${v.status?'Revisar validação':'Analisar comprovação'}</b>
+  ${isVal()&&r.autor===meId?'<p class="note" style="margin:6px 0">Comprovação sua: outra pessoa do IGAM valida.</p>':''}
+  ${isVal()&&r.autor!==meId?`<form class="form vform" data-reg="${esc(r._id)}"><b>${v.status?'Revisar validação':'Analisar comprovação'}</b>
    <fieldset style="border:0;padding:0;margin:0;display:grid;gap:6px"><legend style="font-weight:600;font-size:15px;margin-bottom:4px">Documentos conferidos</legend>${arq.map(f=>`<label class="pill"><input type="checkbox" name="doc" value="${esc(f.id)}"${(v.docs||[]).includes(f.id)?' checked':''}> ${esc(nomeArq(f))}</label>`).join('')||'<span class="mut" style="font-size:14px">Nenhum arquivo anexado — avalie pela descrição.</span>'}</fieldset>
    <label>Decisão<select name="dec"><option value="validada"${v.status!=='devolvida'?' selected':''}>Validar</option><option value="devolvida"${v.status==='devolvida'?' selected':''}>Devolver com pendências</option></select></label>
    <label>Nível validado<select name="niv">${LV.slice(1).map((k,i)=>LVN[i+1]<=+r.nivel?`<option value="${LVN[i+1]}"${(v.nivel?+v.nivel:+r.nivel)===LVN[i+1]?' selected':''}>${k} — ${esc(nv[k]||'')}</option>`:'').join('')}</select></label>
@@ -560,8 +594,11 @@ async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return
   <ul class="lv">${LV.map((k,i)=>`<li class="${n>=LVN[i]&&i?'ok':''} ${notaD(a)>=LVN[i]&&n<LVN[i]&&i?'dcl':''} ${e===LVN[i]?'prev':''}"><b class="num">${k}</b><span>${esc(nv[k]||'')}${e===LVN[i]?' <span class="mut">· previsto para hoje</span>':''}</span></li>`).join('')}</ul>
   <h3 style="font-size:18px">Comprovações (${regs.length})</h3>
   ${regs.map(r=>card(r,nv)).join('')||'<p class="mut">Nenhuma comprovação registrada.</p>'}
-  ${db?`<h3 style="font-size:18px;margin-top:22px">Registrar comprovação</h3>
-  <form class="form" id="rf"><label>Nível alcançado<select id="rn" required>${LV.slice(1).map((k,i)=>`<option value="${LVN[i+1]}">${k} — ${esc(nv[k]||'')}</option>`).join('')}</select></label>
+  ${db&&podeRegistrar(a.b)?`<h3 style="font-size:18px;margin-top:22px">Registrar comprovação</h3><p class="note">${esc(podeRegistrar(a.b))}</p>`:''}
+  ${db&&!podeRegistrar(a.b)?`<h3 style="font-size:18px;margin-top:22px">Registrar comprovação</h3>
+  <form class="form" id="rf"><label>Semestre de referência<select id="rsem" required>${SEMS().map((x,i)=>`<option value="${x}">${semTxt(x)}${i?' (anterior)':' (em curso)'}</option>`).join('')}</select></label>
+  <p class="note" style="margin:-4px 0 0">A prestação é semestral: registre no semestre em curso ou no anterior.</p>
+  <label>Nível alcançado<select id="rn" required>${LV.slice(1).map((k,i)=>`<option value="${LVN[i+1]}">${k} — ${esc(nv[k]||'')}</option>`).join('')}</select></label>
   <label>Data da execução<input type="date" id="rd" value="${todayStr}" max="${todayStr}" required></label>
   <label>Descrição da evidência<textarea id="rt" required placeholder="O que foi executado, número do documento (licença, ofício, contrato, ART), quem forneceu…"></textarea></label>
   ${ESG(a)?(()=>{const m=metasAtend(a);const doc=([k,n,d],extra='')=>`<div class="doc obr"><label><b>${n}</b><p>${d}</p><input type="file" data-cat="${k}" ${k==='suporte'?'multiple ':''}accept="application/pdf,image/png,image/jpeg,image/gif,image/webp" aria-label="${n}"></label>${extra}</div>`;
@@ -573,13 +610,14 @@ async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return
    ${DOCS_ETE.slice(1).map(x=>doc(x)).join('')}</div>
    <p class="note" style="margin:0">No nível 1 (meta de atendimento comprovada), os dois percentuais e os quatro documentos são obrigatórios.</p></fieldset>`})():''}
   ${assets?`<label>${ESG(a)?'Outros arquivos':'Arquivos de comprovação'} (PDF ou imagem; até ${LIMITE_MB} MB cada)<input type="file" id="rfi" multiple accept="application/pdf,image/png,image/jpeg,image/gif,image/webp"></label>`:`<p class="note">Anexos indisponíveis.</p>`}
-  <div><button class="btn p" type="submit" id="rs">Salvar comprovação</button> <span id="rm" class="note"></span></div></form>`:'<p class="note">Sem conexão com o servidor: não dá para registrar comprovações agora.</p>'}
+  <div><button class="btn p" type="submit" id="rs">Salvar comprovação</button> <span id="rm" class="note"></span></div></form>`:''}${db?'':'<p class="note">Sem conexão com o servidor: não dá para registrar comprovações agora.</p>'}
   ${validacaoIGAM(a,aj)}`;
   if(!$('#dlg').open)$('#dlg').showModal()}
 
 async function saveReg(ev){ev.preventDefault();const a=C.acoes.find(x=>x.id===cur);const btn=$('#rs'),msg=$('#rm');btn.disabled=true;msg.textContent='Salvando…';msg.className='note';
   try{const lista=[...($('#rfi')?[...$('#rfi').files].map(f=>[f,'']):[]),...[...document.querySelectorAll('#ratd input[type=file][data-cat]')].flatMap(i=>[...i.files].map(f=>[f,i.dataset.cat]))];
     const niv=+$('#rn').value;let atendimento=null;
+    if($('#rd').value>fimSem($('#rsem').value))throw new Error('a data da execução passa do fim do semestre de referência');
     if(ESG(a)){const pc=id=>{const v=$(id).value.trim();if(v==='')return null;const n=+v.replace(',','.');if(!(n>=0&&n<=100))throw new Error('percentual de atendimento deve ficar entre 0 e 100');return n};
       const col=pc('#rcol'),tra=pc('#rtra'),ete=$('#rete').value.trim();
       if(tra!=null&&col!=null&&tra>col)throw new Error('o percentual com tratamento não pode passar do percentual com coleta');
@@ -590,7 +628,7 @@ async function saveReg(ev){ev.preventDefault();const a=C.acoes.find(x=>x.id===cu
     const arq=[];
     for(const [f,cat] of lista){if(f.size>LIMITE_MB*1024*1024)throw new Error(`${f.name} passa de ${LIMITE_MB} MB`);msg.textContent=`Enviando ${f.name}…`;const r=await assets.upload(f);arq.push({id:r.id,url:r.url,nome:f.name,tipo:r.contentType,cat})}
     const id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-    await db.doc('registros/'+id).set({acao:a.id,bacia:a.b,nivel:niv,data:$('#rd').value,desc:$('#rt').value.trim(),arquivos:arq,...(atendimento?{atendimento}:{}),autor:meId||'',criado:Date.now()});
+    await db.doc('registros/'+id).set({acao:a.id,bacia:a.b,nivel:niv,data:$('#rd').value,semestre:$('#rsem').value,desc:$('#rt').value.trim(),arquivos:arq,...(atendimento?{atendimento}:{}),autor:meId||'',criado:Date.now()});
     msg.textContent='Comprovação salva.'}catch(e){msg.textContent='Não foi possível salvar: '+(e&&e.message||e);msg.className='err';btn.disabled=false}}
 async function saveVal(f){const id=f.dataset.reg;const r=REG.find(x=>x._id===id);const msg=f.querySelector('.vmsg');const fd=new FormData(f);
   const dec=fd.get('dec'),niv=+fd.get('niv'),par=(fd.get('par')||'').trim(),org=(fd.get('org')||'').trim();

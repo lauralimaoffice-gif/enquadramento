@@ -20,8 +20,12 @@ open(os.environ["PAINEL_ENQ_TEMPLATE"], "w", encoding="utf-8").write(
     '<header><!--__SESSAO__--></header><script src="https://unpkg.com/leaflet.js"></script><script>ENQ_FICTICIO</script></html>')
 # painel dos PEEs: catálogo e traçado fictícios; comprovações e anexos em pasta temporária
 os.environ["PAINEL_ENQ_CATALOGO"] = os.path.join(tmp, "catalogo.json")
-json.dump({"bacias": {"DO1": {"nome": "Bacia Fictícia", "horiz": [2027, 2032, 2042]}}, "niveis": {}, "trechos": {"DO1": {"DO1-1": {"nome": "DO1-1 – Rio Fictício"}}},
+os.environ["PAINEL_AGENCIAS"] = os.path.join(tmp, "agencias.json")
+json.dump({"agencias": {"agtest": {"nome": "Agência Fictícia", "bacias": ["DO1"]}, "outra": {"nome": "Outra Agência", "bacias": ["SF2"]}}},
+          open(os.environ["PAINEL_AGENCIAS"], "w", encoding="utf-8"))
+json.dump({"bacias": {"DO1": {"nome": "Bacia Fictícia", "horiz": [2027, 2032, 2042]}, "SF2": {"nome": "Outra"}, "SF4": {"nome": "Sem agência"}}, "niveis": {}, "trechos": {"DO1": {"DO1-1": {"nome": "DO1-1 – Rio Fictício"}}},
            "acoes": [{"id": "DO1-ficticia-CU", "b": "DO1", "tr": ["DO1-1"], "ini": 2024},
+                     {"id": "SF2-ficticia", "b": "SF2"}, {"id": "SF4-ficticia", "b": "SF4"},
                      {"id": "DO1-ete-ficticia", "b": "DO1", "niv": "ETE", "tr": ["DO1-1"],
                       "desc": "Atendimento de 50% da população urbana apenas com coleta de esgoto, 40% com coleta e tratamento."}]}, open(os.environ["PAINEL_ENQ_CATALOGO"], "w", encoding="utf-8"))
 os.environ["PAINEL_ENQ_MAPAS"] = tmp
@@ -218,11 +222,14 @@ ok("CSP do painel dos PEEs libera só o GeoServer do Sisema (mapa-base e classes
 ok("página do painel dos PEEs leva o token CSRF da sessão e o limite de anexo", 'name="csrf" content="__CSRF__"' not in b
    and re.search(r'name="csrf" content="[A-Za-z0-9_-]{20,}"', b) and 'name="anexo-mb" content="1"' in b)
 # ---------------- painel dos PEEs: comprovações, validação, anexos e permissões ----------------
+import pee as pee_regras
 def token_pee(cl):
     return re.search(r'name="csrf" content="([^"]+)"', cl.get("/enquadramento").get_data(as_text=True)).group(1)
 def put(cl, tok, col, chave, d):
     return cl.put(f"/enquadramento/api/doc/{col}/{chave}", json=d, headers={"X-CSRF": tok})
 print(cli("gestor", "teste.igam", "sim"))
+import datetime as _dt0
+HOJE = _dt0.date.today().isoformat(); SEM, SEM_ANT = pee_regras.semestres_abertos()
 limpar_tentativas(); cg = A.app.test_client(); t = csrf(cg); cg.post("/login", data={"csrf": t, "usuario": "teste.igam", "senha": senha2})
 tg, tf = token_pee(cg), token_pee(c6)        # gestor (teste.igam) e técnica comum (fulana)
 ok("dados do painel dos PEEs sem login: 401", all(anon.get(u).status_code == 401 for u in
@@ -250,20 +257,48 @@ r = cg.get(f"/enquadramento/anexos/{an.get('id')}")
 ok("anexo abre logado, com nome limpo, sem script (CSP sandbox)", r.status_code == 200 and r.data == PDF and r.mimetype == "application/pdf"
    and "laudo%3Cx%3E.pdf" not in r.headers.get("Content-Disposition", "") and "laudox.pdf" in r.headers.get("Content-Disposition", "")
    and "sandbox" in r.headers.get("Content-Security-Policy", "") and "script-src" not in r.headers.get("Content-Security-Policy", ""))
+# perfis: sem perfil só consulta; agência registra só nas bacias dela; IGAM só nas bacias sem agência
+_sp = {"acao": "DO1-ficticia-CU", "nivel": 0.5, "data": HOJE, "semestre": SEM, "desc": "x", "arquivos": []}
+r = put(c6, tf, "registros", "rperfil01", _sp)
+ok("usuário sem perfil não registra comprovação (403)", r.status_code == 403 and "perfil" in r.get_json()["erro"])
+ok("perfil de agência desconhecida é recusado pela linha de comando", cli("agencia", "fulana.teste@meioambiente.mg.gov.br", "nao-existe")[0] != 0)
+print(cli("agencia", "fulana.teste@meioambiente.mg.gov.br", "agtest"))
+ok("listar mostra o perfil de cada usuário", "Agência: agtest" in cli("listar")[1] and "IGAM" in cli("listar")[1])
+e = c6.get("/enquadramento/api/estado").get_json()
+ok("estado diz o perfil, a agência, as agências e os semestres abertos", e["eu"]["perfil"] == "agencia" and e["eu"]["agencia"] == "agtest"
+   and e["agencias"]["agtest"]["bacias"] == ["DO1"] and e["semestres"] == [SEM, SEM_ANT])
+ok("agência não registra em bacia de outra agência nem em bacia sem agência (403)",
+   put(c6, tf, "registros", "rperfil02", {**_sp, "acao": "SF2-ficticia"}).status_code == 403
+   and put(c6, tf, "registros", "rperfil03", {**_sp, "acao": "SF4-ficticia"}).status_code == 403)
+ok("IGAM não registra em bacia que tem agência (403)", put(cg, tg, "registros", "rperfil04", _sp).status_code == 403)
+ok("semestre fora da prestação (antigo, futuro ou ausente) é recusado",
+   put(c6, tf, "registros", "rperfil05", {**_sp, "semestre": "2019-1"}).status_code == 400
+   and put(c6, tf, "registros", "rperfil06", {**_sp, "semestre": str(int(SEM[:4]) + 1) + "-1"}).status_code == 400
+   and put(c6, tf, "registros", "rperfil07", {k: v for k, v in _sp.items() if k != "semestre"}).status_code == 400)
+_fim_ant = pee_regras.fim_do_semestre(SEM_ANT)
+ok("no semestre anterior, a data da execução não passa do fim dele",
+   put(c6, tf, "registros", "rperfil08", {**_sp, "semestre": SEM_ANT, "data": (_fim_ant + _dt0.timedelta(days=1)).isoformat()}).status_code == 400
+   and put(c6, tf, "registros", "rperfil09", {**_sp, "semestre": SEM_ANT, "data": _fim_ant.isoformat()}).status_code == 200)
+r = put(cg, tg, "registros", "rperfil10", {**_sp, "acao": "SF4-ficticia"})
+ok("IGAM registra em bacia sem agência, sem agência no registro", r.status_code == 200 and r.get_json()["doc"]["agencia"] == "")
+ok("ninguém valida a própria comprovação (403)",
+   put(cg, tg, "validacoes", "rperfil10", {"status": "validada", "nivel": 0.5, "orgao": "IGAM"}).status_code == 403)
+for _k in ("rperfil09", "rperfil10"): cg.delete(f"/enquadramento/api/doc/registros/{_k}", headers={"X-CSRF": tg})
 # comprovação
-reg = {"acao": "DO1-ficticia-CU", "nivel": 0.5, "data": "2026-01-10", "desc": "Licença de instalação emitida", "autor": "outra.pessoa",
+reg = {"acao": "DO1-ficticia-CU", "nivel": 0.5, "data": HOJE, "semestre": SEM, "desc": "Licença de instalação emitida", "autor": "outra.pessoa",
        "criado": 1, "bacia": "XX9", "arquivos": [{"id": an.get("id"), "url": "https://malicioso.example/x"}]}
 ok("comprovação sem CSRF é recusada (400)", c6.put("/enquadramento/api/doc/registros/rteste001", json=reg).status_code == 400)
 r = put(c6, tf, "registros", "rteste001", reg); d = (r.get_json() or {}).get("doc", {})
-ok("comprovação gravada com autor, bacia, data e link do anexo definidos pelo servidor",
+ok("comprovação gravada com autor, agência, semestre, bacia, data e link do anexo definidos pelo servidor",
    r.status_code == 200 and d.get("autor") == "fulana.teste@meioambiente.mg.gov.br" and d.get("bacia") == "DO1" and d.get("criado", 0) > 1
+   and d.get("agencia") == "agtest" and d.get("semestre") == SEM
    and d["arquivos"][0]["url"] == f"/enquadramento/anexos/{an.get('id')}" and d["arquivos"][0]["nome"] == "laudox.pdf")
 ok("comprovação repetida (mesmo código) é recusada (409)", put(c6, tf, "registros", "rteste001", reg).status_code == 409)
 ok("comprovação de ação inexistente, nível inválido ou data futura é recusada",
    put(c6, tf, "registros", "rteste002", {**reg, "acao": "nao-existe"}).status_code == 400
    and put(c6, tf, "registros", "rteste003", {**reg, "nivel": 0.6}).status_code == 400
    and put(c6, tf, "registros", "rteste004", {**reg, "data": "2999-01-01"}).status_code == 400)
-ok("anexo de outra pessoa não pode ser usado na comprovação", put(cg, tg, "registros", "rteste005", reg).status_code == 400)
+ok("anexo de outra pessoa não pode ser usado na comprovação", put(cg, tg, "registros", "rteste005", {**reg, "acao": "SF4-ficticia"}).status_code == 400)
 ok("coleção desconhecida ou código inválido: 404", put(c6, tf, "usuarios", "x", {}).status_code == 404
    and c6.put("/enquadramento/api/doc/registros/a%2Fb", json=reg, headers={"X-CSRF": tf}).status_code == 404)
 # validação e papéis
@@ -281,8 +316,8 @@ ok("gestor valida; validador e data vêm do servidor; histórico guarda a devolu
 ok("técnica não apaga comprovação já validada (403)", c6.delete("/enquadramento/api/doc/registros/rteste001", headers={"X-CSRF": tf}).status_code == 403)
 r = put(cg, tg, "config", "validacao", {"validadores": ["fulana.teste@meioambiente.mg.gov.br", "nao.existe"], "orgao": "IGAM"})
 ok("gestor define validadores; nomes que não são usuários são descartados", r.status_code == 200 and r.get_json()["doc"]["validadores"] == ["fulana.teste@meioambiente.mg.gov.br"])
-ok("depois disso a técnica valida", put(c6, tf, "validacoes", "rteste001", val).status_code == 200
-   and c6.get("/enquadramento/api/estado").get_json()["eu"]["validador"] is True)
+ok("agência na lista de validadores continua sem validar: só o IGAM valida (403)", put(c6, tf, "validacoes", "rteste001", val).status_code == 403
+   and c6.get("/enquadramento/api/estado").get_json()["eu"]["validador"] is False)
 ok("gestor grava ajuste e síntese", put(cg, tg, "ajustes", "DO1-ficticia-CU", {"prazo": 2031, "naoExec": False, "obs": "repactuado"}).status_code == 200
    and put(cg, tg, "analises", "DO1", {"c": "constatações", "r": "recomendações"}).status_code == 200
    and put(cg, tg, "ajustes", "DO1-ficticia-CU", {"prazo": 1900}).status_code == 400)
@@ -295,7 +330,7 @@ ok("gestor apaga qualquer comprovação (e a validação dela)", cg.delete("/enq
 def anexo(cl, tok, nome):
     return (cl.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), nome)}, content_type="multipart/form-data",
                     headers={"X-CSRF": tok}).get_json() or {}).get("id")
-base_ete = {"acao": "DO1-ete-ficticia", "data": "2026-01-10", "desc": "Declaração da prefeitura", "arquivos": []}
+base_ete = {"acao": "DO1-ete-ficticia", "data": HOJE, "semestre": SEM, "desc": "Declaração da prefeitura", "arquivos": []}
 ok("percentual de atendimento recusado em ação que não é de esgoto",
    put(c6, tf, "registros", "rteste101", {**reg, "arquivos": [], "atendimento": {"coleta": 50, "tratamento": 20}}).status_code == 400)
 ok("nível que não confere com o percentual declarado diante da meta é recusado (45/90 e 20/40 = 50% da meta → 0,5)",

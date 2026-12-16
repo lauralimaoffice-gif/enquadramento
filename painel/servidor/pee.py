@@ -4,11 +4,15 @@
 O navegador nunca decide autor, data de gravação, validador nem bacia: o servidor preenche esses campos.
 Cada coleção aceita só os campos conhecidos, com tipo e tamanho conferidos.
 
-Papéis:
-  - qualquer usuário logado: registra comprovações e apaga as próprias enquanto não forem validadas;
-  - validador: valida ou devolve comprovações (lista em config/validacao, editada pelo gestor);
-  - gestor (campo pee_gestor do usuário; `usuarios.py gestor <usuario> sim`): ajustes de prazo,
-    "não executada", síntese da análise crítica, lista de validadores e apagar qualquer comprovação.
+Perfis (campo perfil do usuário; `usuarios.py igam <usuario>` ou `usuarios.py agencia <usuario> <codigo>`):
+  - Agência de Bacia: registra comprovações, por semestre, só nas bacias da sua agência (agencias.json),
+    e apaga as próprias enquanto não forem validadas;
+  - IGAM: valida ou devolve as comprovações das agências (o gestor sempre; os demais, se estiverem na lista
+    de validadores em config/validacao). Registra comprovações só nas bacias com PEE sem agência, e ninguém
+    valida a própria comprovação;
+  - gestor (IGAM com pee_gestor; `usuarios.py gestor <usuario> sim`): Validação IGAM por ano, prazo pactuado,
+    síntese da análise crítica, lista de validadores e apagar qualquer comprovação.
+  Usuário sem perfil definido só consulta.
 """
 import os, re, json, time, datetime as dt
 
@@ -100,7 +104,53 @@ def nivel(v):
 def agora_ms():
     return int(time.time() * 1000)
 
+# ------------------------------------------------------------------ perfis: IGAM × Agência de Bacia
+ARQ_AGENCIAS = os.environ.get("PAINEL_AGENCIAS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "agencias.json")
+_AG = {"m": None, "d": {}}
+def agencias():
+    """{codigo: {nome, bacias}} de agencias.json (relido quando o arquivo muda)."""
+    try: m = os.path.getmtime(ARQ_AGENCIAS)
+    except OSError: return {}
+    if _AG["m"] != m:
+        with open(ARQ_AGENCIAS, encoding="utf-8") as f:
+            _AG["d"] = json.load(f).get("agencias") or {}
+        _AG["m"] = m
+    return _AG["d"]
+
+def agencia_da_bacia(b):
+    return next((k for k, v in agencias().items() if b in (v.get("bacias") or [])), None)
+
+def perfil(reg):
+    """("igam", None), ("agencia", codigo) ou (None, None) se o perfil não foi definido."""
+    if reg.get("pee_gestor") or reg.get("perfil") == "igam": return "igam", None
+    if reg.get("perfil") == "agencia" and reg.get("agencia") in agencias(): return "agencia", reg["agencia"]
+    return None, None
+
+def pode_registrar(reg, bacia):
+    """None se pode; senão, o motivo."""
+    p, ag = perfil(reg)
+    dona = agencia_da_bacia(bacia)
+    if p == "agencia":
+        return None if dona == ag else f"sua agência ({agencias()[ag]['nome']}) não atua na bacia {bacia}"
+    if p == "igam":
+        return None if not dona else f"na bacia {bacia} quem registra é a {agencias()[dona]['nome']}; o IGAM valida"
+    return "seu perfil (IGAM ou Agência de Bacia) ainda não foi definido: peça ao gestor do painel"
+
+def semestre_de(d):
+    return f"{d.year}-{1 if d.month <= 6 else 2}"
+
+def semestres_abertos(hoje=None):
+    """Semestres aceitos na prestação: o em curso e o anterior."""
+    h = hoje or dt.date.today()
+    ant = f"{h.year}-1" if h.month > 6 else f"{h.year - 1}-2"
+    return [semestre_de(h), ant]
+
+def fim_do_semestre(s):
+    a, n = map(int, s.split("-"))
+    return dt.date(a, 6, 30) if n == 1 else dt.date(a, 12, 31)
+
 def e_validador(u, reg, config):
+    if perfil(reg)[0] != "igam": return False
     return bool(reg.get("pee_gestor")) or u in (config.get("validadores") or [])
 
 # ------------------------------------------------------------------ gravações
@@ -117,11 +167,18 @@ def preparar(colecao, chave, d, u, reg, ST, cat):
         acao = d.get("acao")
         bacia = cat.bacia_da_acao(acao) if isinstance(acao, str) else None
         if not bacia: raise Recusado(400, "ação desconhecida")
+        motivo = pode_registrar(reg, bacia)
+        if motivo: raise Recusado(403, motivo)
+        sem = d.get("semestre")
+        if sem not in semestres_abertos():
+            raise Recusado(400, "semestre de referência inválido: a prestação vale para o semestre em curso ou o anterior ("
+                           + " ou ".join(x.replace("-", "/") + "º" for x in semestres_abertos()) + ")")
         data = d.get("data")
         if not (isinstance(data, str) and DATA.fullmatch(data)): raise Recusado(400, "data inválida")
         try: dia = dt.date.fromisoformat(data)
         except ValueError: raise Recusado(400, "data inválida")
         if dia > dt.date.today() or dia.year < 2000: raise Recusado(400, "a data da execução não pode ser futura")
+        if dia > fim_do_semestre(sem): raise Recusado(400, "a data da execução passa do fim do semestre de referência")
         arquivos = d.get("arquivos") or []
         if not isinstance(arquivos, list) or len(arquivos) > 20: raise Recusado(400, "no máximo 20 arquivos por comprovação")
         arqs = []
@@ -133,7 +190,7 @@ def preparar(colecao, chave, d, u, reg, ST, cat):
             if cat_ and cat_ not in CATEGORIAS_ETE: raise Recusado(400, "tipo de documento inválido")
             arqs.append({"id": fid, "url": f"/enquadramento/anexos/{fid}", "nome": meta["nome"], "tipo": meta["tipo"], "cat": cat_})
         niv = nivel(d.get("nivel"))
-        doc = {"acao": acao, "bacia": bacia, "nivel": niv, "data": data,
+        doc = {"acao": acao, "bacia": bacia, "nivel": niv, "data": data, "semestre": sem, "agencia": perfil(reg)[1] or "",
                "desc": texto(d, "desc", 5000, obrigatorio=True), "arquivos": arqs, "autor": u, "criado": agora_ms()}
         A = cat.acao(acao)
         esgoto = A.get("niv") in INDICADORES_ESGOTO
@@ -167,6 +224,7 @@ def preparar(colecao, chave, d, u, reg, ST, cat):
         if not e_validador(u, reg, config): raise Recusado(403, "você não está na lista de validadores")
         r = docs["registros"].get(chave)
         if not r: raise Recusado(404, "comprovação não encontrada")
+        if r.get("autor") == u: raise Recusado(403, "ninguém valida a própria comprovação")
         status = d.get("status")
         if status not in ("validada", "devolvida"): raise Recusado(400, "decisão inválida")
         niv = nivel(d.get("nivel")) if status == "validada" else None

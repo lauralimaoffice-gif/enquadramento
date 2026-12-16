@@ -14,7 +14,7 @@ import os, json, time, random, threading, base64, datetime as dt
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 INSTANCE = os.path.join(BASE, "instance")
-CAMPOS = ("nome", "hash", "ativo", "versao", "sid", "trocar_senha", "criado", "senha_em", "pee_gestor")
+CAMPOS = ("nome", "hash", "ativo", "versao", "sid", "trocar_senha", "criado", "senha_em", "pee_gestor", "perfil", "agencia")
 
 CAMPOS_DATA = ("criado", "senha_em")
 

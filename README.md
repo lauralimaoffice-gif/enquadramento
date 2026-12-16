@@ -2,7 +2,7 @@
 
 Painel de acompanhamento das ações dos Programas de Efetivação do Enquadramento (PEEs) das 12 bacias
 mineiras com programa de efetivação: avanço previsto × realizado, comprovações de execução, validação pelo
-órgão ambiental, ajustes do gestor e o mapa de efetivação dos trechos da DO1 (Rio Piranga).
+IGAM, comprovações semestrais das Agências de Bacia, Validação IGAM por ano e o mapa de efetivação dos trechos da DO1 (Rio Piranga).
 Identidade visual do Igam. Acesso só com login.
 
 > **Este repositório contém só código e dados públicos dos estudos** (catálogo de ações e traçado dos trechos).
@@ -40,7 +40,7 @@ python -m venv .venv
 ## Como funciona online (Vercel + Supabase)
 ```
 navegador ──HTTPS──> Vercel (index.py → Flask) ──sb_secret──> Supabase (Postgres)
-                       │ enquadramento.html, catálogo e traçado    ├ usuarios          (hash scrypt, ativo, versão, sid, troca obrigatória, gestor)
+                       │ enquadramento.html, catálogo e traçado    ├ usuarios          (hash scrypt, ativo, versão, sid, troca obrigatória, gestor, perfil)
                        │ (no Git: dados públicos dos estudos)       ├ tentativas_login  (bloqueio após 5 erros, vale entre instâncias)
                        │ comprovações via /enquadramento/api        ├ pee_docs          (comprovações, validações, ajustes, sínteses, config)
                                                                    └ pee_anexos        (PDF e imagens das comprovações, base64)

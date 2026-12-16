@@ -29,7 +29,10 @@ python painel/servidor/usuarios.py senha nome@dominio
 python painel/servidor/usuarios.py desativar nome@dominio
 python painel/servidor/usuarios.py ativar nome@dominio
 python painel/servidor/usuarios.py remover nome@dominio
-python painel/servidor/usuarios.py gestor nome@dominio sim       # gestor do painel: ajustes, síntese, validadores
+python painel/servidor/usuarios.py gestor nome@dominio sim       # gestor do painel: Validação IGAM, síntese, validadores
+python painel/servidor/usuarios.py igam nome@dominio              # perfil IGAM: valida as comprovações
+python painel/servidor/usuarios.py agencia nome@dominio agevap    # perfil Agência de Bacia (registra nas bacias dela)
+python painel/servidor/usuarios.py agencias                       # agências e bacias (painel/servidor/agencias.json)
 ```
 Arquivo do `lote`: uma pessoa por linha, `email;Nome completo` (ou só o e-mail).
 Os usuários ficam em `painel/servidor/instance/usuarios.json`. A chave das sessões fica em
@@ -47,7 +50,7 @@ Abra http://127.0.0.1:8080 no navegador e entre com um usuário cadastrado.
 - Os comandos de `usuarios.py` gravam no Supabase quando `SUPABASE_URL` e `SUPABASE_SECRET_KEY` estão definidas no terminal; senão, no arquivo local.
 
 ## Como o painel grava
-Página, catálogo de ações e traçado dos trechos vão para o Git (dados públicos dos estudos). Comprovações, validações, ajustes e sínteses são gravados pelo servidor (`/enquadramento/api/...`, com CSRF no cabeçalho `X-CSRF`), com as regras de `pee.py`: autor, datas e validador vêm do servidor; anexos só PDF/imagem, tipo conferido pelo conteúdo, abertos com CSP `sandbox`. Gestor: `python painel/servidor/usuarios.py gestor <usuario> sim`. A CSP da página libera o GeoServer do Sisema (mapa-base e classes) e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
+Página, catálogo de ações e traçado dos trechos vão para o Git (dados públicos dos estudos). Comprovações, validações, ajustes e sínteses são gravados pelo servidor (`/enquadramento/api/...`, com CSRF no cabeçalho `X-CSRF`), com as regras de `pee.py`: autor, datas e validador vêm do servidor; anexos só PDF/imagem, tipo conferido pelo conteúdo, abertos com CSP `sandbox`. Gestor: `python painel/servidor/usuarios.py gestor <usuario> sim`. Perfis: a Agência de Bacia registra comprovações por semestre (o em curso ou o anterior) só nas bacias dela, listadas em `agencias.json`; o IGAM valida, registra só em bacia sem agência e ninguém valida a própria comprovação. Usuário sem perfil só consulta. A CSP da página libera o GeoServer do Sisema (mapa-base e classes) e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
 
 ## Variáveis de ambiente
 | Variável | Para quê | Padrão |

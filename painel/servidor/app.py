@@ -179,7 +179,9 @@ def enquadramento_html():
 def barra_sessao(u, reg):
     """Nome do usuário, Trocar senha e Sair."""
     nome = escape(reg.get("nome") or u)
-    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome}</span><a href="/trocar-senha">Trocar senha</a>'
+    p, ag = pee.perfil(reg)
+    pf = "IGAM" if p == "igam" else escape(pee.agencias()[ag]["nome"]) if p == "agencia" else "perfil não definido"
+    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome} <small class="perfil">· {pf}</small></span><a href="/trocar-senha">Trocar senha</a>'
             f'<form method="post" action="/sair"><input type="hidden" name="csrf" value="{escape(csrf_token())}">'
             f'<button class="btn" type="submit">Sair</button></form></nav>')
 
@@ -332,7 +334,8 @@ def enquadramento_estado():
     cfg = docs["config"].get("validacao") or {}
     return {"colecoes": docs,
             "eu": {"id": u, "nome": reg.get("nome") or u, "gestor": bool(reg.get("pee_gestor")),
-                   "validador": pee.e_validador(u, reg, cfg)},
+                   "validador": pee.e_validador(u, reg, cfg), "perfil": pee.perfil(reg)[0], "agencia": pee.perfil(reg)[1]},
+            "agencias": pee.agencias(), "semestres": pee.semestres_abertos(),
             "nomes": {k: (v.get("nome") or k) for k, v in usuarios.items()}}
 
 @app.put("/enquadramento/api/doc/<colecao>/<chave>")
