@@ -251,6 +251,9 @@ ok("estado diz quem é a pessoa e o papel dela", e["eu"]["id"] == "fulana.teste@
 ok("estado não expõe hash nem sessão dos usuários", "hash" not in json.dumps(e) and "sid" not in json.dumps(e) and "scrypt" not in json.dumps(e))
 # anexos
 PDF = b"%PDF-1.4\n% teste\n"
+def anexo(cl, tok, nome):
+    return (cl.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), nome)}, content_type="multipart/form-data",
+                    headers={"X-CSRF": tok}).get_json() or {}).get("id")
 r = c6.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), "laudo.pdf")}, content_type="multipart/form-data")
 ok("anexo sem CSRF é recusado (400)", r.status_code == 400)
 r = c6.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), "../../laudo<x>.pdf")}, content_type="multipart/form-data", headers={"X-CSRF": tf})
@@ -301,6 +304,14 @@ ok("comprovação gravada com autor, agência, semestre, bacia, data e link do a
    and d.get("agencia") == "agtest" and d.get("semestre") == SEM
    and d["arquivos"][0]["url"] == f"/enquadramento/anexos/{an.get('id')}" and d["arquivos"][0]["nome"] == "laudox.pdf")
 ok("comprovação repetida (mesmo código) é recusada (409)", put(c6, tf, "registros", "rteste001", reg).status_code == 409)
+_an2 = (c6.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), "oficio.pdf")}, content_type="multipart/form-data", headers={"X-CSRF": tf}).get_json() or {}).get("id")
+r = put(c6, tf, "registros", "rteste001", {"acrescentar": [{"id": _an2}]})
+ok("quem registrou anexa documento depois, na própria comprovação", r.status_code == 200 and len(r.get_json()["doc"]["arquivos"]) == 2
+   and r.get_json()["doc"]["autor"] == "fulana.teste@meioambiente.mg.gov.br" and r.get_json()["doc"]["semestre"] == SEM)
+ok("anexar de novo o mesmo arquivo, arquivo de outra pessoa ou categoria de ETE em ação comum é recusado",
+   put(c6, tf, "registros", "rteste001", {"acrescentar": [{"id": _an2}]}).status_code == 400
+   and put(cg, tg, "registros", "rteste001", {"acrescentar": [{"id": _an2}]}).status_code == 403
+   and put(c6, tf, "registros", "rteste001", {"acrescentar": [{"id": anexo(c6, tf, "x.pdf"), "cat": "art"}]}).status_code == 400)
 ok("comprovação de ação inexistente, nível inválido ou data futura é recusada",
    put(c6, tf, "registros", "rteste002", {**reg, "acao": "nao-existe"}).status_code == 400
    and put(c6, tf, "registros", "rteste003", {**reg, "nivel": 0.6}).status_code == 400
@@ -334,9 +345,6 @@ ok("técnica apaga a própria comprovação ainda não validada", r.status_code 
 ok("gestor apaga qualquer comprovação (e a validação dela)", cg.delete("/enquadramento/api/doc/registros/rteste001", headers={"X-CSRF": tg}).status_code == 200
    and "rteste001" not in json.dumps(cg.get("/enquadramento/api/estado").get_json()["colecoes"]))
 # percentual de atendimento por ETE (metas fictícias: coleta 90%, coleta e tratamento 40%)
-def anexo(cl, tok, nome):
-    return (cl.post("/enquadramento/api/anexos", data={"arquivo": (io.BytesIO(PDF), nome)}, content_type="multipart/form-data",
-                    headers={"X-CSRF": tok}).get_json() or {}).get("id")
 base_ete = {"acao": "DO1-ete-ficticia", "data": HOJE, "semestre": SEM, "desc": "Declaração da prefeitura", "arquivos": []}
 ok("percentual de atendimento recusado em ação que não é de esgoto",
    put(c6, tf, "registros", "rteste101", {**reg, "arquivos": [], "atendimento": {"coleta": 50, "tratamento": 20}}).status_code == 400)

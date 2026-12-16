@@ -163,6 +163,28 @@ def preparar(colecao, chave, d, u, reg, ST, cat):
 
     if colecao == "registros":
         if not CHAVE_REGISTRO.fullmatch(chave): raise Recusado(400, "código da comprovação inválido")
+        if chave in docs["registros"] and isinstance(d.get("acrescentar"), list):
+            # anexar documentos a uma comprovação já registrada (só quem registrou, antes da validação)
+            r = dict(docs["registros"][chave])
+            if r.get("autor") != u: raise Recusado(403, "só quem registrou a comprovação anexa documentos a ela")
+            v = docs["validacoes"].get(chave) or {}
+            if v.get("status") == "validada": raise Recusado(403, "comprovação já validada: registre outra")
+            novos = d["acrescentar"]
+            if not novos: raise Recusado(400, "nenhum arquivo para anexar")
+            if len(r.get("arquivos") or []) + len(novos) > 20: raise Recusado(400, "no máximo 20 arquivos por comprovação")
+            esgoto = (cat.acao(r["acao"]) or {}).get("niv") in INDICADORES_ESGOTO
+            ja = {f["id"] for f in r.get("arquivos") or []}
+            arqs = list(r.get("arquivos") or [])
+            for f in novos:
+                fid = f.get("id") if isinstance(f, dict) else None
+                meta = ST.anexo_meta(fid) if isinstance(fid, str) and CHAVE_ANEXO.fullmatch(fid) else None
+                if not meta or meta.get("autor") != u or fid in ja: raise Recusado(400, "arquivo anexado não encontrado")
+                cat_ = f.get("cat") or ""
+                if cat_ and (cat_ not in CATEGORIAS_ETE or not esgoto): raise Recusado(400, "tipo de documento inválido")
+                arqs.append({"id": fid, "url": f"/enquadramento/anexos/{fid}", "nome": meta["nome"], "tipo": meta["tipo"], "cat": cat_})
+                ja.add(fid)
+            r["arquivos"] = arqs; r["alterado"] = agora_ms()
+            return r
         if chave in docs["registros"]: raise Recusado(409, "comprovação já existe; registre outra")
         acao = d.get("acao")
         bacia = cat.bacia_da_acao(acao) if isinstance(acao, str) else None

@@ -335,6 +335,13 @@ dialog::backdrop{background:rgba(0,20,16,.45)}
 .docx .doc label{display:grid;gap:2px;font-weight:600}
 .atdv{font-size:14px;margin:6px 0}.atdv .num{font-weight:700}
 .arqcat{font-size:13px;color:var(--mut)}
+.dlist{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px;font-size:14px}
+.dlist li{border-left:3px solid var(--line);padding:4px 10px;background:var(--soft);border-radius:0 6px 6px 0}
+.dlist li.tem{border-color:#1f9d6b}.dlist li.falta{border-color:var(--igam-limao)}
+.dlist .pend{color:var(--warning);font-weight:600}
+.addf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}.addf input{font-size:13px;max-width:100%}
+details.nova{border:1px solid var(--igam-azul-1h);border-radius:10px;padding:8px 14px;margin:8px 0 14px;background:var(--surface)}
+details.nova>summary{cursor:pointer;font-weight:600;color:var(--igam-azul-1);min-height:36px;display:flex;align-items:center}
 .sessao .perfil{font-weight:400;opacity:.85}
 .pill.sem{font-size:12px;padding:2px 8px}
 .semg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:14px}
@@ -554,11 +561,25 @@ function ajustaNivel(){const a=C.acoes.find(x=>x.id===cur);if(!a||!$('#ratg'))re
   if(r.nivel<.25){$('#ratg').innerHTML=`Atingimento da meta: <span class="num">${p(r.at)}</span> (${det}). Abaixo de 25% da meta: escolha o nível pela etapa da obra.`;return}
   sel.value=String(r.nivel);sel.disabled=true;
   $('#ratg').innerHTML=`Atingimento da meta: <span class="num">${p(r.at)}</span> (${det}) → nível <span class="num">${String(r.nivel).replace('.',',')}</span>, ajustado automaticamente.`}
+/* documentos da comprovação: lista por tipo (ETE) com o arquivo anexado ou um campo para anexar o que falta */
+function docsHTML(r,v,st){const a=C.acoes.find(x=>x.id===r.acao)||{};const arq=r.arquivos||[];
+  const pode=!!db&&!!assets&&r.autor===meId&&st!=='ok'&&st!=='parc';
+  const link=f=>`<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.nome||'arquivo')}</a>${(v.docs||[]).includes(f.id)?' <span class="mut">· conferido</span>':''}`;
+  const add=(cat,mult)=>pode?`<span class="addf"><input type="file" ${mult?'multiple ':''}accept="application/pdf,image/png,image/jpeg,image/gif,image/webp" data-add-cat="${cat}" aria-label="Anexar ${esc(cat?CAT_NOME[cat]:'arquivo')}"><button type="button" class="btn" data-anexar="${esc(r._id)}">Anexar</button></span>`:'';
+  const linha=(nome,fs,cat,mult,obr)=>`<li class="${fs.length?'tem':'falta'}"><b>${esc(nome)}</b>${fs.length?' '+fs.map(link).join(' · '):` <span class="${obr?'pend':'mut'}">${obr?'pendente':'nenhum'}</span>`}${(!fs.length||mult)?add(cat,mult):''}</li>`;
+  if(ESG(a)){const out=arq.filter(f=>!f.cat);
+    return`<ul class="dlist">${DOCS_ETE.map(([k,n])=>linha(n,arq.filter(f=>f.cat===k),k,k==='suporte',true)).join('')}${linha('Outros arquivos',out,'',true,false)}</ul><p class="amsg note" aria-live="polite"></p>`}
+  return`<ul class="dlist">${linha('Arquivos de comprovação',arq,'',true,false)}</ul><p class="amsg note" aria-live="polite"></p>`}
+async function anexarEm(btn){const id=btn.dataset.anexar;const inp=btn.previousElementSibling;const msg=btn.closest('.rg').querySelector('.amsg');
+  const fs=[...inp.files];if(!fs.length){msg.textContent='Escolha o arquivo antes de anexar.';msg.className='amsg err';return}
+  btn.disabled=true;try{const novos=[];for(const f of fs){if(f.size>LIMITE_MB*1024*1024)throw new Error(`${f.name} passa de ${LIMITE_MB} MB`);msg.textContent=`Enviando ${f.name}…`;const u=await assets.upload(f);novos.push({id:u.id,cat:inp.dataset.addCat||''})}
+    await db.doc('registros/'+id).set({acrescentar:novos});msg.textContent='Documento anexado.';msg.className='amsg note'}
+  catch(e){msg.textContent='Não foi possível anexar: '+(e&&e.message||e);msg.className='amsg err';btn.disabled=false}}
 const nomeArq=f=>(f.cat&&CAT_NOME[f.cat]?CAT_NOME[f.cat]+': ':'')+(f.nome||'arquivo');
 function card(r,nv){const st=vst(r),v=VAL[r._id]||{},S=VS[st];const arq=r.arquivos||[];const locked=st!=='pend'&&st!=='dev';
   const hist=(v.hist||[]).map(h=>`<li>${esc(new Date(h.em).toLocaleString('pt-BR'))} · ${esc(h.status==='devolvida'?'Devolvida':'Validada nível '+String(h.nivel).replace('.',','))} · ${esc(names[h.validador]||'Validador')}${h.parecer?': '+esc(h.parecer):''}</li>`).join('');
   return`<div class="rg"><div class="h"><b>Nível declarado ${esc(String(r.nivel).replace('.',','))}</b><span class="num">${fmtD(r.data)}</span><span class="mut">por ${esc(names[r.autor]||'Alguém')}${r.agencia?' · '+esc(agNome(r.agencia)||r.agencia):' · IGAM'}</span>${r.semestre?`<span class="pill sem">${esc(semTxt(r.semestre))}</span>`:''}${db&&(canAdmin||(r.autor===meId&&!locked))?`<button class="del" data-del="${esc(r._id)}">Excluir</button>`:''}</div>
-  <div>${esc(r.desc)}</div>${atendHTML(r,C.acoes.find(x=>x.id===r.acao))}${arq.map(f=>`<div>📎 ${f.cat&&CAT_NOME[f.cat]?`<span class="arqcat">${esc(CAT_NOME[f.cat])}:</span> `:''}<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.nome||'arquivo')}</a>${(v.docs||[]).includes(f.id)?' <span class="mut">· conferido</span>':''}</div>`).join('')||'<div class="mut" style="font-size:14px">Sem arquivo anexado.</div>'}
+  <div>${esc(r.desc)}</div>${atendHTML(r,C.acoes.find(x=>x.id===r.acao))}${docsHTML(r,v,st)}
   <div class="vf"><div class="vh"><span class="pill"><span class="dot" style="background:${S[1]}"></span><b>${S[0]}</b></span><span class="mut" style="font-size:13px">Validação do IGAM</span></div>
   ${v.status?`<dl class="kv vk"><dt>Órgão</dt><dd>${esc(v.orgao||'—')}</dd><dt>Validador</dt><dd>${esc(names[v.validador]||'—')} · ${esc(new Date(v.em).toLocaleString('pt-BR'))}</dd>${v.status==='validada'?`<dt>Nível validado</dt><dd class="num">${esc(String(v.nivel).replace('.',','))} — ${esc(nv[LV[LVN.indexOf(+v.nivel)]]||'')}</dd>`:''}${v.processo?`<dt>Processo / SEI</dt><dd>${esc(v.processo)}</dd>`:''}${v.parecer?`<dt>Parecer</dt><dd>${esc(v.parecer)}</dd>`:''}<dt>Documentos conferidos</dt><dd>${(v.docs||[]).length} de ${arq.length}</dd></dl>`:`<p class="note" style="margin:6px 0">Ainda não analisada. A nota da ação só sobe depois da validação.</p>`}
   ${hist?`<details><summary class="mut" style="cursor:pointer;font-size:14px">Histórico de análises</summary><ul style="font-size:14px;margin:6px 0">${hist}</ul></details>`:''}
@@ -596,9 +617,8 @@ async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return
   <h3 style="font-size:18px">Indicador${a.ind?': '+esc(a.ind):''}</h3>
   <ul class="lv">${LV.map((k,i)=>`<li class="${n>=LVN[i]&&i?'ok':''} ${notaD(a)>=LVN[i]&&n<LVN[i]&&i?'dcl':''} ${e===LVN[i]?'prev':''}"><b class="num">${k}</b><span>${esc(nv[k]||'')}${e===LVN[i]?' <span class="mut">· previsto para hoje</span>':''}</span></li>`).join('')}</ul>
   <h3 style="font-size:18px">Comprovações (${regs.length})</h3>
-  ${regs.map(r=>card(r,nv)).join('')||'<p class="mut">Nenhuma comprovação registrada.</p>'}
-  ${db&&podeRegistrar(a.b)?`<h3 style="font-size:18px;margin-top:22px">Registrar comprovação</h3><p class="note">${esc(podeRegistrar(a.b))}</p>`:''}
-  ${db&&!podeRegistrar(a.b)?`<h3 style="font-size:18px;margin-top:22px">Registrar comprovação</h3>
+  ${db&&podeRegistrar(a.b)?`<p class="note">${esc(podeRegistrar(a.b))}</p>`:''}
+  ${db&&!podeRegistrar(a.b)?`<details class="nova"${regs.length?'':' open'}><summary>+ Nova comprovação</summary>
   <form class="form" id="rf"><label>Semestre de referência<select id="rsem" required>${SEMS().map((x,i)=>`<option value="${x}">${semTxt(x)}${i?' (anterior)':' (em curso)'}</option>`).join('')}</select></label>
   <p class="note" style="margin:-4px 0 0">A prestação é semestral: registre no semestre em curso ou no anterior.</p>
   <label>Nível alcançado<select id="rn" required>${LV.slice(1).map((k,i)=>`<option value="${LVN[i+1]}">${k} — ${esc(nv[k]||'')}</option>`).join('')}</select></label>
@@ -613,7 +633,8 @@ async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return
    ${DOCS_ETE.slice(1).map(x=>doc(x)).join('')}</div>
    <p class="note" style="margin:0">No nível 1 (meta de atendimento comprovada), os dois percentuais e os quatro documentos são obrigatórios.</p></fieldset>`})():''}
   ${assets?`<label>${ESG(a)?'Outros arquivos':'Arquivos de comprovação'} (PDF ou imagem; até ${LIMITE_MB} MB cada)<input type="file" id="rfi" multiple accept="application/pdf,image/png,image/jpeg,image/gif,image/webp"></label>`:`<p class="note">Anexos indisponíveis.</p>`}
-  <div><button class="btn p" type="submit" id="rs">Salvar comprovação</button> <span id="rm" class="note"></span></div></form>`:''}${db?'':'<p class="note">Sem conexão com o servidor: não dá para registrar comprovações agora.</p>'}
+  <div><button class="btn p" type="submit" id="rs">Salvar comprovação</button> <span id="rm" class="note"></span></div></form></details>`:''}${db?'':'<p class="note">Sem conexão com o servidor: não dá para registrar comprovações agora.</p>'}
+  ${regs.map(r=>card(r,nv)).join('')||'<p class="mut">Nenhuma comprovação registrada.</p>'}
   ${validacaoIGAM(a,aj)}`;
   if(!$('#dlg').open)$('#dlg').showModal()}
 
@@ -649,6 +670,7 @@ async function saveAj(ev){ev.preventDefault();const anos={};
 /* ---------- eventos ---------- */
 document.addEventListener('click',e=>{const q=e.target.closest('[data-qf],[data-vrem],[data-vadd]');
   if(q){if(q.dataset.qf){qf=q.dataset.qf;queue()}else if(q.dataset.vrem)saveCfg({...CFG,validadores:(CFG.validadores||[]).filter(i=>i!==q.dataset.vrem)});else if(q.dataset.vadd){const v=[...new Set([...(CFG.validadores||[]),q.dataset.vadd])];saveCfg({...CFG,validadores:v});$('#vR').innerHTML='';$('#vS').value=''}return}
+  const an=e.target.closest('[data-anexar]');if(an){anexarEm(an);return}
   const t=e.target.closest('[data-b],[data-st],[data-a],[data-del]');if(!t)return;
   if(t.dataset.b!==undefined){if(t.dataset.b===MB&&typeof verBacia==='function')verBacia();B=t.dataset.b;page=0;st.c=st.p=st.m=st.t='';stFilter='';render();if(t.classList.contains('tbtn'))$('#curveT').scrollIntoView({behavior:'smooth'})}
   else if(t.dataset.st){stFilter=stFilter===t.dataset.st?'':t.dataset.st;page=0;render();$('#lista').scrollIntoView({behavior:'smooth'})}
