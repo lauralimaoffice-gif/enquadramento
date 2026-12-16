@@ -27,6 +27,7 @@
 !/enquadramento/
 /enquadramento/*
 !/enquadramento/build_mapa_enquadramento.py
+!/enquadramento/estacoes_monitoramento.py
 !/enquadramento/GUIA_ENQUADRAMENTO.md
 
 # trava final: mesmo dentro das pastas permitidas, estes nunca sobem
