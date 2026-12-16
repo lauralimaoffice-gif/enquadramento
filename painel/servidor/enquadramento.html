@@ -560,7 +560,7 @@ const SRV={
 /* ---------- mapa dos trechos (traçado em /enquadramento/mapa/<bacia>.json) ----------
    Avanço do trecho = média das notas validadas das ações ligadas a ele (as dos municípios que contribuem
    com carga), com a mesma ponderação do painel. Sem comprovação validada ou sem ação no PEE: 0%, não efetivado. */
-const FX=[[0,0,'#f4a99b','0% · não efetivado'],[.0001,.25,'#9FCDFB','1 a 24%'],[.25,.5,'#5a95b8','25 a 49%'],[.5,.75,'#2c668c','50 a 74%'],[.75,1,'#12304a','75 a 99%'],[1,1.01,'#0a7d0a','100% · efetivado']];
+const FX=[[0,0,'#d03b3b','0% · não efetivado'],[.0001,.25,'#9FCDFB','1 a 24%'],[.25,.5,'#5a95b8','25 a 49%'],[.5,.75,'#2c668c','50 a 74%'],[.75,1,'#12304a','75 a 99%'],[1,1.01,'#0a7d0a','100% · efetivado']];
 const corDe=v=>(v<=0?FX[0]:v>=1?FX[5]:FX.find(f=>v>=f[0]&&v<f[1])||FX[0])[2];
 const MAPAS={};let MB=null,LMAP=null,LCAMADAS={},LCONT=null,LWMS=null,MSEL=null;
 function acoesDoTrecho(b,t){return C.acoes.filter(a=>a.b===b&&(a.tr||[]).includes(t))}
@@ -574,7 +574,7 @@ function mapa(){const sec=$('#mapSec');if(!B){sec.hidden=true;return}
   sec.hidden=false;if(MB!==B)montarMapa(M);else pintarMapa();if(MSEL)detalheTrecho(MSEL)}
 function montarMapa(M){MB=B;MSEL=null;
   if(!LMAP){LMAP=L.map('mapa',{keyboard:true,preferCanvas:false});
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; colaboradores do OpenStreetMap'}).addTo(LMAP)}
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(LMAP)}
   for(const c of Object.values(LCAMADAS)){LMAP.removeLayer(c.casing);LMAP.removeLayer(c.linha);LMAP.removeLayer(c.hit)}LCAMADAS={};
   if(LCONT)LMAP.removeLayer(LCONT);if(LWMS){LMAP.removeLayer(LWMS);$('#mWms').checked=false;$('#legwms').hidden=true}
   LWMS=L.tileLayer.wms(M.wms.url,{layers:M.wms.camada,format:'image/png',transparent:true,opacity:.55,attribution:'Enquadramento: IDE-Sisema'});

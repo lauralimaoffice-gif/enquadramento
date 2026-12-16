@@ -51,6 +51,7 @@ CAT = pee.Catalogo(ENQ_CATALOGO)
 ANEXO_MAX = int(float(os.environ.get("PAINEL_ANEXO_MAX_MB", "4" if os.environ.get("VERCEL") else "32")) * 1024 * 1024)
 # o que o mapa busca fora do servidor (somado à CSP só na página /enquadramento)
 ENQ_ESTILOS = "https://unpkg.com"
+# mapa-base do OpenStreetMap: os pedidos de mapa levam a origem do painel (Referer), como exige a política de uso do OSM
 ENQ_IMAGENS = "https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com"
 VERSAO_OK = re.compile(r"[0-9a-f]{32}")
 HORAS = float(os.environ.get("PAINEL_SESSAO_HORAS", "8"))
