@@ -1,5 +1,5 @@
 # Roda os testes do servidor em toda proposta de alteração (pull request) para
-# homologacao ou main, e em todo envio direto para homologacao.
+# homologacao ou main, e em todo envio direto para homologacao ou main.
 # Usa só dados fictícios; nenhum segredo é necessário.
 name: Testes do painel
 
@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [homologacao, main]
   push:
-    branches: [homologacao]
+    branches: [homologacao, main]
 
 permissions:
   contents: read
@@ -31,21 +31,9 @@ jobs:
         run: python tests/teste_servidor.py arquivo
       - name: Testes (Supabase simulado)
         run: python tests/teste_servidor.py supabase
-      - name: Painel sem dados não pode conter dados
-        run: |
-          python - <<'EOF'
-          s = open("painel/servidor/painel_sem_dados.html", encoding="utf-8").read()
-          assert "const DATA=/*__DATA__*/null" in s, "marcador de dados alterado"
-          assert '"rows":' not in s, "painel_sem_dados.html contém dados!"
-          print("ok: painel sem dados")
-          d = open("painel/servidor/disponibilidade_sem_dados.html", encoding="utf-8").read()
-          assert '<script id="dados" type="application/octet-stream"></script>' in d, "disponibilidade_sem_dados.html contém dados!"
-          assert len(d) < 1_000_000, "disponibilidade_sem_dados.html grande demais (dados embutidos?)"
-          print("ok: disponibilidade sem dados")
-          EOF
       - name: Nenhum arquivo de dados ou segredo no repositório
         run: |
-          if git ls-files | grep -Ei '\.(xlsx|xls|csv|pdf)$|usuarios.*\.json$|secret_key$|(^|/)\.env$|Painel_(Efluente|Disponibilidade)|\.pkl$|\.json\.gz$'; then
+          if git ls-files | grep -Ei '\.(xlsx|xls|csv|pdf)$|usuarios.*\.json$|secret_key$|(^|/)\.env$|\.pkl$|\.json\.gz$'; then
             echo "Arquivo proibido versionado (dados ou segredo)."; exit 1
           fi
           echo "ok: sem dados nem segredos"

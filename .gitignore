@@ -1,5 +1,5 @@
 # Lista de PERMISSÃO: tudo fica fora do repositório, exceto o código listado abaixo.
-# Dados do Igam (planilhas, painel gerado, relatórios) e segredos nunca são versionados.
+# Dados locais (usuários, comprovações, anexos) e segredos nunca são versionados.
 /*
 !/.gitignore
 !/README.md
@@ -14,23 +14,13 @@
 !/CONTRIBUTING.md
 
 
-# painel: gerador, template, logotipos e servidor com login
+# painel: logotipo e servidor com login
 !/painel/
 /painel/*
-!/painel/build_painel.py
-!/painel/template.html
-!/painel/GUIA_DO_PAINEL.md
 !/painel/assets/
 !/painel/servidor/
 /painel/servidor/instance/
 /painel/servidor/__pycache__/
-
-# painel de disponibilidade hídrica: só gerador, template e guia (o HTML gerado embute os dados)
-!/disponibilidade/
-/disponibilidade/*
-!/disponibilidade/build_disponibilidade.py
-!/disponibilidade/template.html
-!/disponibilidade/GUIA_DISPONIBILIDADE.md
 
 # painel dos PEEs (enquadramento): gerador do traçado dos trechos e guia
 # (página, catálogo de ações e traçado ficam em painel/servidor/enquadramento*; dados públicos dos estudos)
@@ -39,28 +29,16 @@
 !/enquadramento/build_mapa_enquadramento.py
 !/enquadramento/GUIA_ENQUADRAMENTO.md
 
-# pipeline de padronização (só os scripts)
-!/docs/
-/docs/*
-!/docs/dados_padronizados/
-/docs/dados_padronizados/*
-!/docs/dados_padronizados/padronizar.py
-!/docs/dados_padronizados/consolidar_validado.py
-
 # trava final: mesmo dentro das pastas permitidas, estes nunca sobem
 *.xlsx
 *.xls
 *.csv
 *.pdf
-Painel_*.html
 usuarios*.json
 secret_key
 .env
 .env.*
 !/.env.example
-# o HTML SEM dados (só código e logotipos) precisa ir para a Vercel
-!/painel/servidor/painel_sem_dados.html
-!/painel/servidor/disponibilidade_sem_dados.html
 __pycache__/
 .vercel/
 *.pyc

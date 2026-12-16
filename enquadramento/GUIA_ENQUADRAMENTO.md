@@ -1,8 +1,8 @@
 # Painel dos PEEs — acompanhamento da efetivação do enquadramento
 
 Painel de acompanhamento das ações dos Programas de Efetivação do Enquadramento (PEEs) das 12 bacias mineiras
-com programa de efetivação, com o mapa dos trechos da DO1 (Rio Piranga). Abre em **/enquadramento**, com o mesmo
-login dos outros painéis do servidor.
+com programa de efetivação, com o mapa dos trechos da DO1 (Rio Piranga). Acesso só com login; abre em
+http://127.0.0.1:8080 no computador.
 
 - **Por bacia:** curva de avanço previsto × realizado, status das ações, avanço por componente e lista de ações
   (filtros por componente, programa, município, trecho, horizonte e status).
@@ -20,7 +20,7 @@ cd C:\Users\whphe\enquadramento
 .venv\Scripts\python.exe painel\servidor\app.py
 ```
 
-Abra http://127.0.0.1:8080/enquadramento.
+Abra http://127.0.0.1:8080.
 
 ## Papéis
 

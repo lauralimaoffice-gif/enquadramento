@@ -1,20 +1,14 @@
 # A Vercel só precisa do servidor (index.py + painel/servidor). O resto não é enviado ao deploy.
-docs/
 supabase/
 *.md
 .env.example
-painel/build_painel.py
-painel/template.html
 painel/assets/
 painel/servidor/instance/
 painel/servidor/publicar_supabase.py
 painel/servidor/usuarios.py
-painel/servidor/*_template.html
 tests/
 .github/
 # dados e arquivos locais: nunca sobem no deploy (com .vercelignore presente, a Vercel ignora o .gitignore)
-disponibilidade/
-Painel_*.html
 *.pkl
 *.xlsx
 *.xls

@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Onde ficam usuários, tentativas de login e dados do painel.
+"""Onde ficam usuários, tentativas de login e os dados do painel dos PEEs.
 
 - Supabase: quando SUPABASE_URL e SUPABASE_SECRET_KEY (sb_secret_…) estão definidas (Vercel / produção).
-- Arquivos locais: caso contrário (instance/usuarios.json, instance/painel_dados.json; tentativas em memória).
+- Arquivos locais: caso contrário (instance/usuarios.json; tentativas em memória).
 
-Painel dos PEEs (/enquadramento): comprovações, validações, ajustes, sínteses e configuração ficam em
+Painel dos PEEs: comprovações, validações, ajustes, sínteses e configuração ficam em
 "coleções" de documentos JSON (instance/enquadramento.json ou tabela pee_docs); os arquivos anexados às
 comprovações ficam em instance/anexos/ ou na tabela pee_anexos (base64).
 
 A chave secreta só existe no servidor (variável de ambiente). Nunca vai para o navegador nem para o Git.
 """
-import os, json, time, random, threading, hashlib, base64, datetime as dt
+import os, json, time, random, threading, base64, datetime as dt
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 INSTANCE = os.path.join(BASE, "instance")
@@ -18,16 +18,8 @@ CAMPOS = ("nome", "hash", "ativo", "versao", "sid", "trocar_senha", "criado", "s
 
 CAMPOS_DATA = ("criado", "senha_em")
 
-# Painel de Disponibilidade Hídrica: os dados (JSON compactado, ~8 MB) são entregues em partes,
-# porque a Vercel não devolve respostas acima de 4,5 MB.
-PARTE_BYTES = int(os.environ.get("PAINEL_DISP_PARTE", str(3 * 1024 * 1024)))
-
 # coleções do painel dos PEEs (as mesmas que o painel usava no banco do Claude)
 COLECOES_PEE = ("registros", "validacoes", "ajustes", "analises", "config")
-
-def versao_de(dados_gz):
-    """Versão = início do SHA-256 dos bytes: o navegador confere a integridade com ela."""
-    return hashlib.sha256(dados_gz).hexdigest()[:32]
 
 def _valor(campo, v):
     """Só os campos de data podem vir como número (timestamp); bool é subclasse de int e fica como está."""
@@ -38,13 +30,10 @@ def _valor(campo, v):
 # =====================================================================================  arquivos locais
 class Arquivo:
     tipo = "arquivo"
-    def __init__(self, usuarios_path=None, dados_path=None):
+    def __init__(self, usuarios_path=None):
         self.usuarios_path = usuarios_path or os.environ.get("PAINEL_USUARIOS", os.path.join(INSTANCE, "usuarios.json"))
-        self.dados_path = dados_path or os.environ.get("PAINEL_DADOS", os.path.join(INSTANCE, "painel_dados.json"))
-        self.disp_path = os.environ.get("PAINEL_DISP_DADOS", os.path.join(INSTANCE, "disponibilidade_dados.json.gz"))
         self.pee_path = os.environ.get("PAINEL_PEE_DADOS", os.path.join(INSTANCE, "enquadramento.json"))
         self.anexos_dir = os.environ.get("PAINEL_PEE_ANEXOS", os.path.join(INSTANCE, "anexos"))
-        self._cache_disp = (None, None, None)
         self._lock = threading.Lock()
         self._falhas = {}
 
@@ -107,43 +96,6 @@ class Arquivo:
     def limpar_falhas(self, chave):
         with self._lock:
             self._falhas.pop(chave, None)
-
-    # dados do painel
-    def dados_painel(self):
-        """Devolve (versão, texto JSON) da versão mais recente dos dados."""
-        m = os.path.getmtime(self.dados_path)
-        with open(self.dados_path, encoding="utf-8") as f:
-            return m, f.read()
-
-    def publicar_dados(self, texto_json, fonte=""):
-        os.makedirs(os.path.dirname(self.dados_path), exist_ok=True)
-        with open(self.dados_path, "w", encoding="utf-8") as f:
-            f.write(texto_json)
-
-    # dados do painel de disponibilidade (arquivo .json.gz gerado por build_disponibilidade.py)
-    def _disp_bytes(self):
-        m = os.path.getmtime(self.disp_path)
-        if self._cache_disp[0] != m:
-            with open(self.disp_path, "rb") as f:
-                b = f.read()
-            self._cache_disp = (m, versao_de(b), b)
-        return self._cache_disp[1], self._cache_disp[2]
-
-    def disp_manifesto(self):
-        """{"versao", "partes", "bytes"} ou None se não houver dados."""
-        if not os.path.exists(self.disp_path):
-            return None
-        v, b = self._disp_bytes()
-        return {"versao": v, "partes": max(1, -(-len(b) // PARTE_BYTES)), "bytes": len(b)}
-
-    def disp_parte(self, versao, n):
-        """Bytes da parte n da versão pedida, ou None (versão trocada ou parte inexistente)."""
-        if not os.path.exists(self.disp_path):
-            return None
-        v, b = self._disp_bytes()
-        if versao != v or n < 0 or n * PARTE_BYTES >= max(len(b), 1):
-            return None
-        return b[n * PARTE_BYTES:(n + 1) * PARTE_BYTES]
 
     # painel dos PEEs: coleções de documentos JSON num único arquivo
     def _pee_ler(self):
@@ -226,8 +178,6 @@ class Supabase:
             import requests
             http = requests.Session()
         self.http = http
-        self._cache_dados = (None, None)
-        self._cache_partes = {}
 
     def _r(self, metodo, tabela, params=None, corpo=None, prefer=None):
         h = dict(self.h)
@@ -284,52 +234,6 @@ class Supabase:
 
     def limpar_falhas(self, chave):
         self._r("DELETE", "tentativas_login", {"chave": f"eq.{chave}"}, prefer="return=minimal")
-
-    def dados_painel(self):
-        ult = self._r("GET", "painel_dados", {"select": "id", "order": "id.desc", "limit": "1"})
-        if not ult:
-            raise RuntimeError("Nenhum dado do painel publicado no Supabase")
-        vid = ult[0]["id"]
-        if self._cache_dados[0] != vid:   # baixa os dados (≈0,5 MB) só quando muda a versão
-            linhas = self._r("GET", "painel_dados", {"select": "dados", "id": f"eq.{vid}"})
-            self._cache_dados = (vid, json.dumps(linhas[0]["dados"], ensure_ascii=False, separators=(",", ":")))
-        return self._cache_dados
-
-    def publicar_dados(self, texto_json, fonte=""):
-        self._r("POST", "painel_dados", corpo={"fonte": fonte, "dados": json.loads(texto_json)}, prefer="return=minimal")
-
-    # dados do painel de disponibilidade: tabela disponibilidade_partes (base64 de cada parte do .json.gz)
-    def disp_manifesto(self):
-        ult = self._r("GET", "disponibilidade_partes",
-                      {"select": "versao,total,bytes", "parte": "eq.0", "order": "gerado_em.desc", "limit": "1"})
-        if not ult:
-            return None
-        return {"versao": ult[0]["versao"], "partes": ult[0]["total"], "bytes": ult[0]["bytes"]}
-
-    def disp_parte(self, versao, n):
-        chave = (versao, n)
-        if chave not in self._cache_partes:     # cada parte (~3 MB) é baixada do Supabase uma vez por instância
-            linhas = self._r("GET", "disponibilidade_partes",
-                             {"select": "conteudo", "versao": f"eq.{versao}", "parte": f"eq.{int(n)}", "limit": "1"})
-            if not linhas:
-                return None
-            if len(self._cache_partes) > 16:
-                self._cache_partes.clear()
-            self._cache_partes[chave] = base64.b64decode(linhas[0]["conteudo"])
-        return self._cache_partes[chave]
-
-    def publicar_disponibilidade(self, dados_gz, fonte=""):
-        """Grava a nova versão em partes e só depois apaga as versões anteriores."""
-        v = versao_de(dados_gz)
-        total = max(1, -(-len(dados_gz) // PARTE_BYTES))
-        self._r("DELETE", "disponibilidade_partes", {"versao": f"eq.{v}"}, prefer="return=minimal")   # republicação da mesma versão
-        for n in range(total):
-            pedaco = dados_gz[n * PARTE_BYTES:(n + 1) * PARTE_BYTES]
-            self._r("POST", "disponibilidade_partes", prefer="return=minimal",
-                    corpo={"versao": v, "parte": n, "total": total, "bytes": len(dados_gz), "fonte": fonte,
-                           "conteudo": base64.b64encode(pedaco).decode("ascii")})
-        self._r("DELETE", "disponibilidade_partes", {"versao": f"neq.{v}"}, prefer="return=minimal")
-        return v, total
 
     # painel dos PEEs: tabela pee_docs (colecao, chave, dados jsonb)
     def pee_listar(self):

@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Servidor do Painel Corpo Receptor com login (usuário e senha).
+"""Servidor do Painel de Acompanhamento dos PEEs (Efetivação do Enquadramento), com login.
 
-O painel só é entregue depois do login. O HTML no repositório não tem dados
-(`painel_sem_dados.html`); os dados vêm do armazenamento (Supabase em produção,
-arquivo local no computador) e são juntados ao HTML só para quem está logado.
+O painel só é entregue depois do login. Usuários, comprovações e anexos ficam no armazenamento
+(Supabase em produção, arquivos em instance/ no computador).
 
 Variáveis de ambiente:
   SUPABASE_URL, SUPABASE_SECRET_KEY  usam o Supabase (sem elas: arquivos em instance/); chave sb_secret_…
@@ -12,10 +11,6 @@ Variáveis de ambiente:
   PAINEL_PROXY=1      atrás de proxy (Vercel, Caddy, Nginx): usa o IP real no limite de tentativas
   PAINEL_SESSAO_HORAS duração máxima da sessão (padrão: 8)
   PAINEL_INATIVIDADE_MIN  encerra a sessão após esse tempo sem uso (padrão: 30)
-
-Painel de Disponibilidade Hídrica (/disponibilidade): a página vai sem dados; depois do login o
-navegador baixa os dados compactados em partes (/disponibilidade/dados), do arquivo
-instance/disponibilidade_dados.json.gz ou, online, da tabela disponibilidade_partes do Supabase.
 
 Painel dos PEEs (/enquadramento): acompanhamento das ações dos Programas de Efetivação do Enquadramento,
 com o mapa dos trechos da DO1. Página (enquadramento.html), catálogo de ações (enquadramento_catalogo.json) e
@@ -39,10 +34,7 @@ import pee
 
 INSTANCE = os.path.join(BASE, "instance")
 NA_VERCEL = bool(os.environ.get("VERCEL"))
-TEMPLATE_PAINEL = os.environ.get("PAINEL_TEMPLATE", os.path.join(BASE, "painel_sem_dados.html"))
-# Painel de Disponibilidade Hídrica: página sem dados (gerada por disponibilidade/build_disponibilidade.py, vai para o Git)
-DISP_TEMPLATE = os.environ.get("PAINEL_DISP_TEMPLATE", os.path.join(BASE, "disponibilidade_sem_dados.html"))
-# Mapa de Efetivação do Enquadramento (gerado por enquadramento/build_mapa_enquadramento.py, vai para o Git)
+# página do painel dos PEEs, catálogo de ações e traçado dos trechos (vão para o Git)
 ENQ_TEMPLATE = os.environ.get("PAINEL_ENQ_TEMPLATE", os.path.join(BASE, "enquadramento.html"))
 ENQ_CATALOGO = os.environ.get("PAINEL_ENQ_CATALOGO", os.path.join(BASE, "enquadramento_catalogo.json"))
 ENQ_MAPAS = os.environ.get("PAINEL_ENQ_MAPAS", BASE)          # enquadramento_mapa_<bacia>.json
@@ -53,7 +45,6 @@ ANEXO_MAX = int(float(os.environ.get("PAINEL_ANEXO_MAX_MB", "4" if os.environ.ge
 ENQ_ESTILOS = "https://unpkg.com"
 # mapa-base do OpenStreetMap: os pedidos de mapa levam a origem do painel (Referer), como exige a política de uso do OSM
 ENQ_IMAGENS = "https://tile.openstreetmap.org https://geoserver.meioambiente.mg.gov.br https://unpkg.com"
-VERSAO_OK = re.compile(r"[0-9a-f]{32}")
 HORAS = float(os.environ.get("PAINEL_SESSAO_HORAS", "8"))
 INATIVIDADE = float(os.environ.get("PAINEL_INATIVIDADE_MIN", "30")) * 60
 ST = armazenamento.criar()
@@ -81,7 +72,7 @@ if os.environ.get("PAINEL_PROXY") == "1":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.config.update(
     SECRET_KEY=_secret_key(),
-    SESSION_COOKIE_NAME="painel_sessao",
+    SESSION_COOKIE_NAME="enquadramento_sessao",
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("PAINEL_HTTPS") == "1",
@@ -163,42 +154,15 @@ def usuario_logado():
         session["visto_em"] = agora
     return u, reg
 
-# ------------------------------------------------------------------ painel (HTML sem dados + dados do armazenamento)
-_cache_tpl = {"mtime": None, "html": None}
-
-def painel_template():
-    m = os.path.getmtime(TEMPLATE_PAINEL)
-    if _cache_tpl["mtime"] != m:
-        with open(TEMPLATE_PAINEL, encoding="utf-8") as f:
-            _cache_tpl["html"] = f.read()
-        _cache_tpl["mtime"] = m
-    return _cache_tpl["html"]
+# ------------------------------------------------------------------ páginas
+_caches = {}
 
 def com_nonce(html, n):
-    """Marca os <script> do painel com o nonce desta resposta (a CSP só executa scripts com ele)."""
+    """Marca os <script> da página com o nonce desta resposta (a CSP só executa scripts com ele)."""
     return html.replace("<script", f'<script nonce="{g.nonce}"', n)
-
-def painel_html():
-    _, dados = ST.dados_painel()
-    # nonce antes de juntar os dados, para não tocar no conteúdo deles
-    return com_nonce(painel_template(), 1).replace("/*__DATA__*/null", dados.replace("</", "<\\/"), 1)
-
-def tem_corpo_receptor():
-    """Sem consulta extra: no modo arquivo olha se o arquivo existe; no Supabase, assume que sim."""
-    caminho = getattr(ST, "dados_path", None)
-    return os.path.exists(caminho) if caminho else True
-
-def tem_disponibilidade():
-    """Página no servidor e, no modo arquivo, dados gerados (no Supabase, assume que sim, como o outro painel)."""
-    if not os.path.exists(DISP_TEMPLATE):
-        return False
-    caminho = getattr(ST, "disp_path", None)
-    return os.path.exists(caminho) if caminho else True
 
 def tem_enquadramento():
     return os.path.exists(ENQ_TEMPLATE)
-
-_caches = {}
 
 def ler_pagina(caminho):
     """Conteúdo do arquivo, relido só quando ele muda."""
@@ -209,29 +173,13 @@ def ler_pagina(caminho):
             c = _caches[caminho] = (m, f.read())
     return c[1]
 
-def disponibilidade_html():
-    return ler_pagina(DISP_TEMPLATE)
-
 def enquadramento_html():
     return ler_pagina(ENQ_TEMPLATE)
 
-def outros_paineis(atual):
-    """Links para os painéis disponíveis neste servidor, menos o que está aberto."""
-    todos = [("/", "Efluente e corpo receptor", tem_corpo_receptor),
-             ("/disponibilidade", "Disponibilidade hídrica", tem_disponibilidade),
-             ("/enquadramento", "Efetivação do enquadramento", tem_enquadramento)]
-    return [(href, nome) for href, nome, tem in todos if href != atual and tem()]
-
-def logado_para_dados():
-    """Para as rotas de dados (chamadas pelo navegador): usuário logado e sem troca de senha pendente."""
-    u, reg = usuario_logado()
-    return bool(u and not reg.get("trocar_senha"))
-
-def barra_sessao(u, reg, outros=()):
-    """Nome do usuário, links para os outros painéis, Trocar senha e Sair."""
+def barra_sessao(u, reg):
+    """Nome do usuário, Trocar senha e Sair."""
     nome = escape(reg.get("nome") or u)
-    links = "".join(f'<a href="{href}">{escape(rotulo)}</a>' for href, rotulo in outros)
-    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome}</span>{links}<a href="/trocar-senha">Trocar senha</a>'
+    return (f'<nav class="sessao" aria-label="Sessão"><span>{nome}</span><a href="/trocar-senha">Trocar senha</a>'
             f'<form method="post" action="/sair"><input type="hidden" name="csrf" value="{escape(csrf_token())}">'
             f'<button class="btn" type="submit">Sair</button></form></nav>')
 
@@ -331,50 +279,7 @@ def sair():
 
 @app.get("/")
 def painel():
-    ok, resp = exigir_login()
-    if resp:
-        return resp
-    u, reg = ok
-    if not tem_corpo_receptor():   # sem dados do corpo receptor aqui: abre o primeiro outro painel que houver
-        if tem_disponibilidade():
-            return redirect(url_for("disponibilidade"))
-        if tem_enquadramento():
-            return redirect(url_for("enquadramento"))
-    html = painel_html().replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/")), 1)
-    return Response(html, mimetype="text/html")
-
-@app.get("/disponibilidade")
-def disponibilidade():
-    ok, resp = exigir_login()
-    if resp:
-        return resp
-    u, reg = ok
-    if not tem_disponibilidade():
-        return Response("Painel de disponibilidade ainda não gerado neste servidor "
-                        "(rode disponibilidade/build_disponibilidade.py).", status=503, mimetype="text/plain")
-    html = com_nonce(disponibilidade_html(), 2).replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/disponibilidade")), 1)
-    g.connect = "'self'"     # esta página baixa os dados do próprio servidor
-    return Response(html, mimetype="text/html")
-
-@app.get("/disponibilidade/dados")
-def disponibilidade_manifesto():
-    if not logado_para_dados():
-        return {"erro": "sessão expirada"}, 401
-    m = ST.disp_manifesto()
-    if not m:
-        return {"erro": "dados de disponibilidade ainda não publicados"}, 503
-    return m
-
-@app.get("/disponibilidade/dados/<versao>/<int:n>")
-def disponibilidade_parte(versao, n):
-    if not logado_para_dados():
-        return {"erro": "sessão expirada"}, 401
-    if not VERSAO_OK.fullmatch(versao) or n > 64:
-        abort(404)
-    b = ST.disp_parte(versao, n)
-    if b is None:
-        abort(404)   # versão trocada no meio do download: o navegador recomeça
-    return Response(b, mimetype="application/octet-stream")
+    return redirect(url_for("enquadramento"))
 
 @app.get("/enquadramento")
 def enquadramento():
@@ -387,7 +292,7 @@ def enquadramento():
                         status=503, mimetype="text/plain")
     # 2 scripts: o Leaflet (unpkg, com SRI) e o do painel
     html = (com_nonce(enquadramento_html(), 2)
-            .replace("<!--__SESSAO__-->", barra_sessao(u, reg, outros_paineis("/enquadramento")), 1)
+            .replace("<!--__SESSAO__-->", barra_sessao(u, reg), 1)
             .replace("__CSRF__", str(escape(csrf_token())), 1)
             .replace("__ANEXO_MB__", str(ANEXO_MAX // (1024 * 1024)), 1))
     g.connect = "'self'"                       # catálogo, traçado e comprovações vêm do próprio servidor

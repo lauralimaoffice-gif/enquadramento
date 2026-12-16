@@ -1,12 +1,7 @@
-# Servidor do painel com login
+# Servidor do Painel dos PEEs com login
 
-O painel tem dados restritos do Igam. Por isso ele não é publicado como arquivo: um pequeno
-servidor (Flask) só entrega o painel depois de usuário e senha corretos. Sem login, ninguém
-recebe os dados.
-
-> O arquivo `painel/Painel_Efluente_CorpoReceptor.html` continua tendo todos os dados dentro.
-> **Não envie esse arquivo por e-mail nem o publique em pasta pública.** Online, quem entrega
-> o painel é sempre este servidor.
+O painel registra comprovações, validações e anexos das ações dos PEEs. Um pequeno servidor (Flask)
+só entrega o painel depois de usuário e senha corretos, e grava tudo com as regras de `pee.py`.
 
 ## O que ele faz
 - Tela de login no padrão do Igam. O usuário é o **e-mail** (maiúsculas não importam).
@@ -18,11 +13,8 @@ recebe os dados.
 - Proteção contra envio de formulário por outro site (CSRF), cookies que o JavaScript não lê, e cabeçalhos que impedem o painel de ser embutido em outra página, guardado em cache ou de enviar dados para fora.
 
 ## Usuários
-Cadastrados em 23/11/2026, todos com a senha inicial e troca obrigatória no primeiro acesso: 10 contas
-(Ambiental Pro e servidores do Igam em `@meioambiente.mg.gov.br`). Para ver quem já fez o primeiro acesso:
-```
-python painel/servidor/usuarios.py listar
-```
+Para ver quem já fez o primeiro acesso: `python painel/servidor/usuarios.py listar`.
+
 > **Senha inicial:** `lote` e `resetar` geram uma senha aleatória **diferente para cada pessoa** e a mostram
 > uma única vez no terminal (não fica gravada). Entregue cada uma por canal individual. Ela **vale 7 dias**;
 > depois disso o login é recusado e é preciso rodar `resetar` de novo. Acompanhe com `listar`
@@ -37,6 +29,7 @@ python painel/servidor/usuarios.py senha nome@dominio
 python painel/servidor/usuarios.py desativar nome@dominio
 python painel/servidor/usuarios.py ativar nome@dominio
 python painel/servidor/usuarios.py remover nome@dominio
+python painel/servidor/usuarios.py gestor nome@dominio sim       # gestor do painel: ajustes, síntese, validadores
 ```
 Arquivo do `lote`: uma pessoa por linha, `email;Nome completo` (ou só o e-mail).
 Os usuários ficam em `painel/servidor/instance/usuarios.json`. A chave das sessões fica em
@@ -49,35 +42,23 @@ python painel/servidor/app.py
 Abra http://127.0.0.1:8080 no navegador e entre com um usuário cadastrado.
 
 ## Onde ficam usuários e dados
-- **Online (Vercel):** no Supabase (tabelas `usuarios`, `tentativas_login`, `painel_dados`, `disponibilidade_partes`). Passo a passo de deploy no `README.md` da raiz.
-- **No computador:** em `instance/` (usuarios.json, painel_dados.json, disponibilidade_dados.json.gz, secret_key).
+- **Online (Vercel):** no Supabase (tabelas `usuarios`, `tentativas_login`, `pee_docs`, `pee_anexos`). Passo a passo de deploy no `README.md` da raiz.
+- **No computador:** em `instance/` (usuarios.json, enquadramento.json, anexos/, secret_key).
 - Os comandos de `usuarios.py` gravam no Supabase quando `SUPABASE_URL` e `SUPABASE_SECRET_KEY` estão definidas no terminal; senão, no arquivo local.
 
-## Atualizar os dados
-`python painel/build_painel.py` gera o painel sem dados (`painel_sem_dados.html`, vai para o Git) e os dados (`instance/painel_dados.json`, nunca vai para o Git).
-Online: depois rode `python painel/servidor/publicar_supabase.py dados`. O painel passa a usar a versão nova sem novo deploy.
-
-Disponibilidade Hídrica: `python disponibilidade/build_disponibilidade.py <relatorio.xlsx>` gera `disponibilidade_sem_dados.html` (vai para o Git) e `instance/disponibilidade_dados.json.gz` (nunca vai). Online: `python painel/servidor/publicar_supabase.py disponibilidade`. Os dados são entregues em partes de 3 MB (limite da Vercel: 4,5 MB por resposta), só para quem está logado.
-
-Painel dos PEEs (`/enquadramento`): página, catálogo de ações e traçado dos trechos vão para o Git (dados públicos dos estudos). Comprovações, validações, ajustes e sínteses são gravados pelo servidor (`/enquadramento/api/...`, com CSRF no cabeçalho `X-CSRF`), com as regras de `pee.py`: autor, datas e validador vêm do servidor; anexos só PDF/imagem, tipo conferido pelo conteúdo, abertos com CSP `sandbox`. Gestor: `python painel/servidor/usuarios.py gestor <usuario> sim`. A CSP da página libera, só ali, o mapa-base (OpenStreetMap), o GeoServer do Sisema e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
-
-## Testes
-Testes automáticos (login, CSRF, bloqueio, primeiro acesso, troca de senha, cookie copiado depois de Sair, cabeçalhos) passaram em 23/11/2026: 43 no modo arquivo e 45 com o Supabase simulado. A partida na Vercel recusa subir sem `PAINEL_SECRET_KEY`, `PAINEL_HTTPS=1` e as variáveis do Supabase.
+## Como o painel grava
+Página, catálogo de ações e traçado dos trechos vão para o Git (dados públicos dos estudos). Comprovações, validações, ajustes e sínteses são gravados pelo servidor (`/enquadramento/api/...`, com CSRF no cabeçalho `X-CSRF`), com as regras de `pee.py`: autor, datas e validador vêm do servidor; anexos só PDF/imagem, tipo conferido pelo conteúdo, abertos com CSP `sandbox`. Gestor: `python painel/servidor/usuarios.py gestor <usuario> sim`. A CSP da página libera o mapa-base (OpenStreetMap), o GeoServer do Sisema e o Leaflet (unpkg, com SRI). Guia: `enquadramento/GUIA_ENQUADRAMENTO.md`.
 
 ## Variáveis de ambiente
 | Variável | Para quê | Padrão |
 |---|---|---|
 | `SUPABASE_URL` · `SUPABASE_SECRET_KEY` | usar o Supabase (obrigatórias na Vercel; chave `sb_secret_…`) | arquivos locais |
-| `PAINEL_TEMPLATE` | HTML do painel sem dados | `painel/servidor/painel_sem_dados.html` |
-| `PAINEL_DADOS` | dados no modo local | `painel/servidor/instance/painel_dados.json` |
 | `PAINEL_USUARIOS` | usuários no modo local | `painel/servidor/instance/usuarios.json` |
 | `PAINEL_SECRET_KEY` | chave das sessões (obrigatória na Vercel) | gerada em `instance/secret_key` |
 | `PAINEL_HTTPS=1` | cookie Secure + HSTS (obrigatório online) | desligado |
 | `PAINEL_PROXY=1` | atrás de proxy reverso | desligado |
 | `PAINEL_SESSAO_HORAS` | duração máxima da sessão | 8 |
 | `PAINEL_INATIVIDADE_MIN` | encerra a sessão após esse tempo sem uso | 30 |
-| `PAINEL_DISP_TEMPLATE` | página do Painel de Disponibilidade sem dados | `painel/servidor/disponibilidade_sem_dados.html` |
-| `PAINEL_DISP_DADOS` | dados da disponibilidade no modo local | `painel/servidor/instance/disponibilidade_dados.json.gz` |
 | `PAINEL_ENQ_TEMPLATE` | página do painel dos PEEs | `painel/servidor/enquadramento.html` |
 | `PAINEL_ENQ_CATALOGO` | catálogo de ações dos PEEs | `painel/servidor/enquadramento_catalogo.json` |
 | `PAINEL_ENQ_MAPAS` | pasta dos traçados `enquadramento_mapa_<BACIA>.json` | `painel/servidor/` |

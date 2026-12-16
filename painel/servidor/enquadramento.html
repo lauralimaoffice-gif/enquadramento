@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* Identidade IGAM — mesma do Painel de Disponibilidade Hídrica (disponibilidade/template.html) */
+/* Identidade visual do Igam */
 :root{
   color-scheme:light;
   --igam-azul-1:#3E6071; --igam-azul-1h:#4C778C; --igam-azul-2:#61C0DF; --igam-azul-3:#94C6D6; --igam-azul-4:#9FCDFB;
@@ -72,7 +72,7 @@ nav.tabs .chip small{font-weight:400;opacity:.85;margin-left:5px;font-size:12px}
 nav.tabs .chip:hover{color:#fff;background:var(--igam-azul-1h)}
 nav.tabs .chip[aria-pressed=true]{color:#fff;border-bottom-color:var(--igam-limao);font-weight:700;background:none}
 nav.tabs .chip:focus-visible{outline:3px solid #fff;outline-offset:-5px}
-/* título da bacia e indicadores (cartões como os do painel de disponibilidade) */
+/* título da bacia e indicadores em cartões */
 .cab{background:var(--page)!important}
 .cab .tt{font-size:22px;color:var(--igam-azul-1)} :root[data-theme="dark"] .cab .tt{color:var(--ink)}
 .cab .sub{color:var(--mut);margin:6px 0 14px;max-width:110ch;font-size:13px}
@@ -625,10 +625,10 @@ $('#mWms').addEventListener('change',e=>{const lg=$('#legwms');if(!LWMS)return;c
     lg.innerHTML=`<img alt="Legenda das classes de enquadramento (GeoServer do Sisema)" src="${esc(M.wms.url)}?service=WMS&request=GetLegendGraphic&format=image/png&layer=${encodeURIComponent(M.wms.camada)}">`;lg.hidden=false}
   else{LMAP.removeLayer(LWMS);lg.hidden=true}});
 
-/* ---------- tema e impressão (mesmo botão e preferência do painel de disponibilidade) ---------- */
-try{const t=localStorage.getItem('painel-tema');if(t)document.documentElement.dataset.theme=t}catch(e){}
+/* ---------- tema e impressão ---------- */
+try{const t=localStorage.getItem('enquadramento-tema');if(t)document.documentElement.dataset.theme=t}catch(e){}
 const marcaTema=()=>$('#btnTema').setAttribute('aria-pressed',document.documentElement.dataset.theme==='dark');marcaTema();
-$('#btnTema').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('painel-tema',r.dataset.theme)}catch(e){}marcaTema();render()};
+$('#btnTema').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('enquadramento-tema',r.dataset.theme)}catch(e){}marcaTema();render()};
 $('#btnImprimir').onclick=()=>window.print();
 /* ---------- carga ---------- */
 (async()=>{
