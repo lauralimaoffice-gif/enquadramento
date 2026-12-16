@@ -42,4 +42,4 @@ No próprio mapa também é possível mudar o status. A mudança fica só naquel
 
 ## Dados fora do Git
 
-A planilha de status, o cache e o HTML gerado ficam fora do repositório (veja `.gitignore`). Só o gerador, o template e este guia são versionados.
+A planilha de status e o cache ficam fora do repositório (veja `.gitignore`). O mapa gerado (`Mapa_Enquadramento_DO1.html`) é versionado junto com o gerador, o template e este guia: depois de gerar de novo, faça commit dele.

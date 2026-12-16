@@ -1,7 +1,6 @@
-# dados locais: cache do PDF/GeoServer, planilha de status e HTML gerado
+# dados locais: cache do PDF/GeoServer e planilha de status
 .cache/
 acoes_*.xlsx
-Mapa_Enquadramento_*.html
 __pycache__/
 *.pyc
 .venv/
