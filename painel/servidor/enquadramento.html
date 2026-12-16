@@ -133,6 +133,7 @@ footer.site.foot,footer.site.foot .mut{color:#272833}
 #mDet h3{font-size:20px;margin-bottom:4px}
 #mDet .big{font:700 34px/1.1 "Inter Tight",sans-serif}
 #mDet .kv{grid-template-columns:120px minmax(0,1fr)}
+#mDet .kv dd{overflow-wrap:anywhere;min-width:0}
 #mDet .meter{height:10px;background:var(--soft);border-radius:5px;position:relative;overflow:hidden}
 #mDet .meter b{position:absolute;inset:0 auto 0 0;background:var(--acc)}
 #mDet .meter i{position:absolute;top:0;bottom:0;width:2px;background:var(--coral)}
@@ -187,7 +188,7 @@ h2{font-size:clamp(22px,2.4vw,28px);margin-bottom:6px}
   <div>
     <h2 id="curveT">Curva de avanço</h2>
     <p class="mut" id="curveS" style="margin:0"></p>
-    <div class="leg"><span><i style="background:var(--mut);height:2px;border-top:2px dashed var(--mut)"></i>Avanço previsto</span><span><i style="background:var(--acc)"></i>Avanço validado pelo órgão ambiental</span><span><i style="border-top:2px dotted var(--acc);height:0"></i>Avanço declarado (inclui pendentes)</span><span><i style="background:var(--coral);width:2px;height:12px"></i>Hoje</span></div>
+    <div class="leg"><span><i style="background:var(--mut);height:2px;border-top:2px dashed var(--mut)"></i>Avanço previsto</span><span><i style="background:var(--acc)"></i>Avanço validado pelo IGAM</span><span><i style="border-top:2px dotted var(--acc);height:0"></i>Avanço declarado (inclui pendentes)</span><span><i style="background:var(--coral);width:2px;height:12px"></i>Hoje</span></div>
     <div class="fig"><svg id="curve" role="img" aria-label="Curva de avanço previsto e realizado"></svg></div>
   </div>
   <div>
@@ -298,7 +299,7 @@ foot{display:block}
 .foot p{max-width:90ch}
 </style>
 <footer class="site foot"><div class="bar"></div><div class="in">
-  <p><b>Como a nota é calculada.</b> Cada ação tem um indicador de 0 a 1 em marcos de 25% (modelo do Mucuri/São Mateus, Mota 2018, e do Doce, Manual ANA 2021). A nota validada é o maior nível confirmado pelo órgão ambiental na subficha de validação (a nota declarada inclui comprovações ainda pendentes); a prevista vem do cronograma do PEE (fichas do Mucuri e São Mateus) ou, nas demais bacias, de uma progressão linear entre o início do horizonte e o prazo. O avanço da bacia é a média das notas (Passo 6 do Doce), com opção de ponderar pelo custo.</p>
+  <p><b>Como a nota é calculada.</b> Cada ação tem um indicador de 0 a 1 em marcos de 25% (modelo do Mucuri/São Mateus, Mota 2018, e do Doce, Manual ANA 2021). A nota validada é o maior nível confirmado pelo IGAM na subficha de validação (a nota declarada inclui comprovações ainda pendentes); a prevista vem do cronograma do PEE (fichas do Mucuri e São Mateus) ou, nas demais bacias, de uma progressão linear entre o início do horizonte e o prazo. O avanço da bacia é a média das notas (Passo 6 do Doce), com opção de ponderar pelo custo.</p>
   <p><b>Fontes.</b> Quadros de ações e investimentos dos PEEs (Doce: Produto 06 Tomo I; SF2/SF4: P5; SM1/MU1: R14; GD1/GD2: Proposta de Enquadramento, Quadro 14). Os níveis de indicador das bacias A, B e D são marcos padronizados a partir das etapas do Doce (PMSB, projeto, licenças, outorga, obra, operação). Custos do Doce somam SES urbano e rural sem o processo adicional de remoção de fósforo. GD1/GD2 não têm custo próprio no estudo.</p>
   <label class="pill" style="margin-top:8px"><input type="checkbox" id="wt"> Ponderar o avanço pelo custo das ações</label>
 </div></footer>
