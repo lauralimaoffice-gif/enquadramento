@@ -20,8 +20,8 @@ open(os.environ["PAINEL_ENQ_TEMPLATE"], "w", encoding="utf-8").write(
     '<header><!--__SESSAO__--></header><script src="https://unpkg.com/leaflet.js"></script><script>ENQ_FICTICIO</script></html>')
 # painel dos PEEs: catálogo e traçado fictícios; comprovações e anexos em pasta temporária
 os.environ["PAINEL_ENQ_CATALOGO"] = os.path.join(tmp, "catalogo.json")
-json.dump({"bacias": {"DO1": {"nome": "Bacia Fictícia"}}, "niveis": {}, "trechos": {"DO1": {"DO1-1": {"nome": "DO1-1 – Rio Fictício"}}},
-           "acoes": [{"id": "DO1-ficticia-CU", "b": "DO1", "tr": ["DO1-1"]},
+json.dump({"bacias": {"DO1": {"nome": "Bacia Fictícia", "horiz": [2027, 2032, 2042]}}, "niveis": {}, "trechos": {"DO1": {"DO1-1": {"nome": "DO1-1 – Rio Fictício"}}},
+           "acoes": [{"id": "DO1-ficticia-CU", "b": "DO1", "tr": ["DO1-1"], "ini": 2024},
                      {"id": "DO1-ete-ficticia", "b": "DO1", "niv": "ETE", "tr": ["DO1-1"],
                       "desc": "Atendimento de 50% da população urbana apenas com coleta de esgoto, 40% com coleta e tratamento."}]}, open(os.environ["PAINEL_ENQ_CATALOGO"], "w", encoding="utf-8"))
 os.environ["PAINEL_ENQ_MAPAS"] = tmp
@@ -316,6 +316,24 @@ docs4 = [{"id": anexo(c6, tf, f"{k}.pdf"), "cat": k} for k in ("declaracao", "re
 r = put(c6, tf, "registros", "rteste108", {**base_ete, "nivel": 1, "atendimento": {"coleta": 92, "tratamento": 41}, "arquivos": docs4})
 ok("nível 1 com meta atingida e os quatro documentos é aceito, com o tipo de cada documento",
    r.status_code == 200 and [f["cat"] for f in r.get_json()["doc"]["arquivos"]] == ["declaracao", "relatorio", "art", "suporte"])
+# Validação IGAM por ano (gestor): período do PEE fictício 2024 a 2042
+import datetime as _d2
+_ano = _d2.date.today().year
+r = put(cg, tg, "ajustes", "DO1-ficticia-CU", {"prazo": 2031, "obs": "repactuado",
+        "anos": {"2024": {"nivel": 0.25, "situacao": "prazo", "parecer": "LP obtida"}, str(_ano): {"nivel": 0.5, "situacao": "atraso", "parecer": ""},
+                 "2025": {"nivel": None, "situacao": "", "parecer": ""}}})
+j = (r.get_json() or {}).get("doc", {})
+ok("gestor grava a validação IGAM por ano; validador e data vêm do servidor; linha vazia não é gravada",
+   r.status_code == 200 and set(j.get("anos", {})) == {"2024", str(_ano)} and j["anos"]["2024"]["validador"] == "teste.igam" and j["anos"]["2024"]["em"] > 1)
+ok("validação IGAM: ano fora do PEE, ano futuro, nível ou situação inválidos são recusados",
+   put(cg, tg, "ajustes", "DO1-ficticia-CU", {"anos": {"2020": {"nivel": 0.5}}}).status_code == 400
+   and put(cg, tg, "ajustes", "DO1-ficticia-CU", {"anos": {str(_ano + 1): {"nivel": 0.5}}}).status_code == 400
+   and put(cg, tg, "ajustes", "DO1-ficticia-CU", {"anos": {"2024": {"nivel": 0.3}}}).status_code == 400
+   and put(cg, tg, "ajustes", "DO1-ficticia-CU", {"anos": {"2024": {"situacao": "talvez"}}}).status_code == 400)
+r = put(cg, tg, "ajustes", "DO1-ficticia-CU", {"anos": {str(_ano): {"nivel": 0, "situacao": "nex", "parecer": "Sem execução"}}})
+ok("situação \"não executada\" no último ano validado marca a ação como não executada; nível 0 é aceito",
+   r.status_code == 200 and r.get_json()["doc"]["naoExec"] is True and r.get_json()["doc"]["anos"][str(_ano)]["nivel"] == 0.0)
+ok("técnica não grava a validação IGAM (403)", put(c6, tf, "ajustes", "DO1-ficticia-CU", {"anos": {"2024": {"nivel": 1}}}).status_code == 403)
 ok("busca de usuários só para o gestor", c6.get("/enquadramento/api/usuarios?q=fulana").status_code == 403
    and cg.get("/enquadramento/api/usuarios?q=fulana").get_json()["usuarios"][0]["id"] == "fulana.teste@meioambiente.mg.gov.br")
 if MODO == "supabase":

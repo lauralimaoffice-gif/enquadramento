@@ -13,6 +13,8 @@ Papéis:
 import os, re, json, time, datetime as dt
 
 NIVEIS = (0.25, 0.5, 0.75, 1.0)
+# situação da ação em cada ano, na Validação IGAM: no prazo, em atraso, concluída, não executada
+SITUACOES = ("", "prazo", "atraso", "concl", "nex")
 CHAVE_REGISTRO = re.compile(r"r[0-9a-z]{6,30}")
 CHAVE_ANEXO = re.compile(r"[0-9a-f]{32}")
 DATA = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -48,7 +50,7 @@ class Recusado(Exception):
 # ------------------------------------------------------------------ catálogo de ações (público; vai no Git)
 class Catalogo:
     def __init__(self, caminho):
-        self.caminho = caminho; self._m = None; self.acoes = {}; self.bacias = set(); self.dados = {}
+        self.caminho = caminho; self._m = None; self.acoes = {}; self.bacias = set(); self.dados = {}; self.periodo = {}
 
     def _carregar(self):
         m = os.path.getmtime(self.caminho)
@@ -57,6 +59,12 @@ class Catalogo:
                 C = json.load(f)
             self.acoes = {a["id"]: a["b"] for a in C["acoes"]}
             self.dados = {a["id"]: a for a in C["acoes"]}
+            # período do PEE de cada bacia: do início das ações ao horizonte final
+            ini = {}
+            for a in C["acoes"]:
+                if isinstance(a.get("ini"), int): ini[a["b"]] = min(ini.get(a["b"], a["ini"]), a["ini"])
+            self.periodo = {b: (ini.get(b, (v.get("horiz") or [2020])[0]), max(v.get("horiz") or [2060]))
+                            for b, v in C["bacias"].items()}
             self.bacias = set(C["bacias"])
             self._m = m
 
@@ -65,6 +73,10 @@ class Catalogo:
 
     def acao(self, acao):
         self._carregar(); return self.dados.get(acao) or {}
+
+    def periodo_da_bacia(self, b):
+        """(ano de início, ano do horizonte final) do PEE da bacia."""
+        self._carregar(); return self.periodo.get(b)
 
     def tem_bacia(self, b):
         self._carregar(); return b in self.bacias
@@ -181,7 +193,37 @@ def preparar(colecao, chave, d, u, reg, ST, cat):
             try: prazo = int(prazo)
             except (TypeError, ValueError): raise Recusado(400, "prazo inválido")
             if not 2019 <= prazo <= 2060: raise Recusado(400, "prazo entre 2019 e 2060")
-        return {"prazo": prazo, "naoExec": bool(d.get("naoExec")), "obs": texto(d, "obs", 2000), "em": agora_ms()}
+        # Validação IGAM por ano: nível validado, situação e parecer, do início do PEE ao horizonte final
+        anos_in = d.get("anos") or {}
+        if not isinstance(anos_in, dict) or len(anos_in) > 60: raise Recusado(400, "validação anual inválida")
+        ini, fim = cat.periodo_da_bacia(cat.bacia_da_acao(chave)) or (2019, 2060)
+        hoje = dt.date.today().year
+        ant = (docs["ajustes"].get(chave) or {}).get("anos") or {}
+        anos = {}
+        for ano, v in anos_in.items():
+            try: a_ = int(ano)
+            except (TypeError, ValueError): raise Recusado(400, "ano inválido")
+            if not ini <= a_ <= fim: raise Recusado(400, f"ano fora do período do PEE ({ini} a {fim})")
+            if not isinstance(v, dict): raise Recusado(400, "validação anual inválida")
+            niv = v.get("nivel")
+            if niv in (None, ""): niv = None
+            else:
+                try: niv = float(niv)
+                except (TypeError, ValueError): raise Recusado(400, "nível inválido")
+                if niv not in (0.0,) + NIVEIS: raise Recusado(400, "nível inválido")
+            sit = v.get("situacao") or ""
+            if sit not in SITUACOES: raise Recusado(400, "situação inválida")
+            par = texto(v, "parecer", 2000)
+            if niv is None and not sit and not par: continue          # linha vazia: não grava
+            if a_ > hoje: raise Recusado(400, f"{a_} ainda não chegou: valide só anos até {hoje}")
+            linha = {"nivel": niv, "situacao": sit, "parecer": par}
+            velho = ant.get(str(a_)) or {}
+            mesmo = all(velho.get(k) == linha[k] for k in linha)
+            anos[str(a_)] = {**linha, "validador": velho.get("validador", u) if mesmo else u,
+                             "em": velho.get("em", agora_ms()) if mesmo else agora_ms()}
+        ult = max(anos, key=int) if anos else None
+        nao_exec = anos[ult]["situacao"] == "nex" if ult else bool(d.get("naoExec"))
+        return {"prazo": prazo, "naoExec": nao_exec, "obs": texto(d, "obs", 2000), "anos": anos, "em": agora_ms()}
 
     if colecao == "analises":
         if not cat.tem_bacia(chave): raise Recusado(400, "bacia desconhecida")

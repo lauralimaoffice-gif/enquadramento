@@ -140,12 +140,16 @@ footer.site.foot,footer.site.foot .mut{color:#272833}
 #legwms img{max-width:100%;margin-top:6px}
 .leaflet-container{font:inherit}
 .leaflet-tooltip{font-size:13px}
+.leaflet-popup-content{font-size:14px;line-height:1.4;margin:10px 14px}
+.est-iqa{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}.est-iqa span{font-size:12px;padding:1px 5px;border-radius:4px;border:1px solid #0003;color:#1b1b1b}
+.mleg i.est{width:12px;height:12px;border-radius:50%;border:2px solid #323332;display:inline-block}
 </style>
 <section class="band" id="mapSec" hidden><div class="wrap">
   <h2 id="mapT">Mapa de efetivação dos trechos</h2>
   <p class="mut" style="margin:0" id="mapS">Cor do trecho = avanço validado das ações dos municípios que contribuem com carga para ele (média das notas, com a mesma ponderação do painel). Trecho sem comprovação validada ou sem ação no PEE: 0%, não efetivado.</p>
   <div class="mtools">
     <label>Escolher trecho (teclado)<select id="mSel"></select></label>
+    <label class="pill"><input type="checkbox" id="mEst" checked> Estações de monitoramento do IGAM (IQA)</label>
     <label class="pill"><input type="checkbox" id="mWms"> Classes do enquadramento (GeoServer do Sisema)</label>
   </div>
   <div class="mg">
@@ -323,6 +327,15 @@ dialog::backdrop{background:rgba(0,20,16,.45)}
 .docx .doc label{display:grid;gap:2px;font-weight:600}
 .atdv{font-size:14px;margin:6px 0}.atdv .num{font-weight:700}
 .arqcat{font-size:13px;color:var(--mut)}
+/* Validação IGAM por ano */
+.vigam{border-top:3px solid var(--g);margin-top:22px}
+table.vano{width:100%;border-collapse:collapse;font-size:14px;background:var(--bg)}
+table.vano th,table.vano td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+table.vano thead th{background:var(--g);color:#fff;font-weight:600}
+table.vano td.r,table.vano th.r{text-align:right}
+table.vano tr.hoje{background:color-mix(in srgb,var(--lime) 18%,transparent)}
+table.vano select,table.vano input{min-height:36px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);width:100%;font:inherit}
+table.vano td:nth-child(4),table.vano td:nth-child(5){min-width:110px}table.vano td:last-child{min-width:200px}
 .form label{display:grid;gap:4px;font-weight:600;font-size:15px}
 .err{color:var(--coral);font-weight:600}
 .vf{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
@@ -364,7 +377,11 @@ const locTxt=a=>{const tr=(a.tr||[]);const tt=tr.length?(tr.length>2?`${tr.lengt
 function esp(a,y){if(a.esp){const i=Math.min(Math.max(y-2019,0),a.esp.length-1);return a.esp[i]}
   const aj=AJ[a.id];const end=aj&&aj.prazo?+aj.prazo:a.ano;const s=a.ini;
   if(y<s)return 0;if(y>=end)return 1;return Math.floor(4*(y-s)/(end-s))/4}
-function nota(a,y){let n=0;for(const r of regsByAct[a.id]||[]){const v=VAL[r._id];if(!v||v.status!=='validada')continue;if(y==null||+r.data.slice(0,4)<=y)n=Math.max(n,+v.nivel||0)}return n}
+/* Validação IGAM por ano (gestor): o nível validado do último ano até y vale como nota da ação; sem ela, valem as comprovações validadas */
+function igamAno(a,y){const an=(AJ[a.id]&&AJ[a.id].anos)||{};let best=null;for(const k in an){const v=an[k];if(+k<=(y==null?Y:y)&&v&&v.nivel!=null&&(!best||+k>+best[0]))best=[k,v]}return best}
+function periodoPEE(b){const L=C.acoes.filter(a=>a.b===b&&Number.isInteger(a.ini));const h=(C.bacias[b]||{}).horiz||[];return[L.length?Math.min(...L.map(a=>a.ini)):(h[0]||Y),h.length?Math.max(...h):Y]}
+const SIT={prazo:'No prazo',atraso:'Em atraso',concl:'Concluída',nex:'Não executada'};
+function nota(a,y){const g=igamAno(a,y);if(g)return+g[1].nivel;let n=0;for(const r of regsByAct[a.id]||[]){const v=VAL[r._id];if(!v||v.status!=='validada')continue;if(y==null||+r.data.slice(0,4)<=y)n=Math.max(n,+v.nivel||0)}return n}
 function notaD(a,y){let n=0;for(const r of regsByAct[a.id]||[]){if(vst(r)==='dev')continue;if(y==null||+r.data.slice(0,4)<=y)n=Math.max(n,+r.nivel||0)}return n}
 function status(a){if(AJ[a.id]&&AJ[a.id].naoExec)return'nex';const n=nota(a),e=esp(a,Y);
   if(n>=1)return'con';if(n===0)return e>0?'nia':'nip';return n>=e?'exp':'exa'}
@@ -517,8 +534,25 @@ function card(r,nv){const st=vst(r),v=VAL[r._id]||{},S=VS[st];const arq=r.arquiv
    <label>Nº do processo ou SEI (opcional)<input name="proc" value="${esc(v.processo||'')}"></label>
    <label>Parecer técnico<textarea name="par" placeholder="Obrigatório ao devolver ou ao validar com nível menor">${esc(v.parecer||'')}</textarea></label>
    <div><button class="btn p" type="submit">Registrar validação</button> <span class="note vmsg"></span></div></form>`:''}</div></div>`}
+/* ---------- Validação IGAM: prazo pactuado, observação e validação anual (início do PEE → horizonte final) ---------- */
+function validacaoIGAM(a,aj){const [y0,y1]=periodoPEE(a.b);const an=aj.anos||{};const ed=canAdmin&&db;const anos=[];for(let y=y0;y<=y1;y++)anos.push(y);
+  const g=igamAno(a,Y);const nivOpt=(v,dis)=>`<select name="niv" aria-label="Nível validado"${dis}><option value="">—</option>${[0,.25,.5,.75,1].map(n=>`<option value="${n}"${v!=null&&+v===n?' selected':''}>${String(n).replace('.',',')}</option>`).join('')}</select>`;
+  const sitOpt=(v,dis)=>`<select name="sit" aria-label="Situação"${dis}><option value="">—</option>${Object.entries(SIT).map(([k,t])=>`<option value="${k}"${v===k?' selected':''}>${t}</option>`).join('')}</select>`;
+  const linhas=anos.map(y=>{const v=an[y]||{};const fut=y>Y;const dis=(!ed||fut)?' disabled':'';
+    return`<tr data-ano="${y}"${y===Y?' class="hoje"':''}><th scope="row" class="num">${y}${y===Y?' <span class="mut">(hoje)</span>':''}</th><td class="r num">${pct(esp(a,y))}</td><td class="r num">${fut?'—':pct(notaD(a,y))}</td>
+      <td>${ed&&!fut?nivOpt(v.nivel,''):(v.nivel!=null?`<b class="num">${String(v.nivel).replace('.',',')}</b>`:'—')}</td>
+      <td>${ed&&!fut?sitOpt(v.situacao||'',''):esc(SIT[v.situacao]||'—')}</td>
+      <td>${ed&&!fut?`<input name="par" aria-label="Parecer de ${y}" maxlength="2000" value="${esc(v.parecer||'')}">`:esc(v.parecer||'')}${v.em?`<div class="mut" style="font-size:12px">${esc(names[v.validador]||'IGAM')} · ${esc(new Date(v.em).toLocaleDateString('pt-BR'))}</div>`:''}</td></tr>`}).join('');
+  return`<section class="vigam"><h3 style="font-size:18px;margin-top:22px">Validação IGAM</h3>
+  <p class="note" style="margin-top:0">Ano a ano, de ${y0} (início do PEE) a ${y1} (horizonte final). O nível validado pelo IGAM no ano passa a ser a nota da ação a partir dele${g?` — vale hoje o de ${g[0]}: <b class="num">${String(g[1].nivel).replace('.',',')}</b>`:'; sem validação do IGAM, vale a das comprovações'}.</p>
+  <form class="form" id="af">
+   ${ed?`<div class="metas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><label>Prazo pactuado (ano)<input type="number" id="ap" min="2019" max="2060" value="${esc(aj.prazo||a.ano)}"></label><label>Observação geral<textarea id="ao" rows="2">${esc(aj.obs||'')}</textarea></label></div>`
+     :`<dl class="kv" style="margin:0"><dt>Prazo pactuado</dt><dd>${esc(aj.prazo||a.ano)}${aj.prazo?' (ajustado)':''}</dd>${aj.obs?`<dt>Observação</dt><dd>${esc(aj.obs)}</dd>`:''}</dl>`}
+   <div class="scroll"><table class="vano"><thead><tr><th>Ano</th><th class="r">Previsto</th><th class="r">Declarado</th><th>Nível validado</th><th>Situação</th><th>Parecer</th></tr></thead><tbody>${linhas}</tbody></table></div>
+   ${ed?`<div><button class="btn p" type="submit">Salvar validação IGAM</button> <span id="am" class="note"></span></div>`:'<p class="note" style="margin:0">Somente leitura: apenas o gestor do painel registra a validação IGAM.</p>'}
+  </form></section>`}
 async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return;const s=STC[status(a)];const n=nota(a),e=esp(a,Y);const nv=niveis(a);const aj=AJ[a.id]||{};
-  const regs=(regsByAct[a.id]||[]).slice().sort((x,y)=>y.data.localeCompare(x.data));await nm([...new Set(regs.flatMap(r=>[r.autor,(VAL[r._id]||{}).validador,...((VAL[r._id]||{}).hist||[]).map(h=>h.validador)]).filter(Boolean))]);
+  const regs=(regsByAct[a.id]||[]).slice().sort((x,y)=>y.data.localeCompare(x.data));await nm([...new Set(regs.flatMap(r=>[r.autor,(VAL[r._id]||{}).validador,...((VAL[r._id]||{}).hist||[]).map(h=>h.validador)]).concat(Object.values(aj.anos||{}).map(v=>v.validador)).filter(Boolean))]);
   $('#dK').textContent=`${a.b} · ${a.comp} · ${a.prog}`;$('#dT').textContent=a.tit;
   $('#dB').innerHTML=`<p style="margin-top:0"><span class="pill"><span class="dot" style="background:${s[2]}"></span><b>${esc(s[1])}</b></span> · nota validada <b class="num">${n.toFixed(2).replace('.',',')}</b> · declarada <b class="num">${notaD(a).toFixed(2).replace('.',',')}</b> · prevista para ${Y} <b class="num">${e.toFixed(2).replace('.',',')}</b></p>
   <dl class="kv"><dt>Descrição</dt><dd>${esc(a.desc)}</dd>${a.meta?`<dt>Meta</dt><dd>${esc(a.meta)}</dd>`:''}${ESG(a)?(()=>{const m=metasAtend(a);return`<dt>Meta de atendimento</dt><dd>${m?`Coleta de esgoto <b class="num">${pctF(m.coleta)}</b> da população urbana<br>Coleta e tratamento <b class="num">${pctF(m.tratamento)}</b> da população urbana`:'<span class="mut">Não informada no PEE</span>'}</dd>`})():''}<dt>Município(s)</dt><dd>${esc(a.mun)}</dd>${(a.tr||[]).length?`<dt>Trecho(s)</dt><dd>${(a.tr||[]).map(t=>{const T=(C.trechos[a.b]||{})[t]||{};const mt=Object.entries(T.metas||{});return esc(T.nome||t)+(mt.length?` <span class="mut">(classe ${esc(mt.map(([y,c])=>y==='final'?c:c+' em '+y).join(', '))})</span>`:'')}).join('<br>')}</dd>`:''}<dt>Horizonte / prazo</dt><dd>${esc(a.hz)} · ${esc(aj.prazo||a.ano)}${aj.prazo?' (ajustado)':''} · início ${a.ini}</dd><dt>Responsável</dt><dd>${esc(a.resp)}${a.assoc?`<br><span class="mut">Associados: ${esc(a.assoc)}</span>`:''}</dd><dt>Custo previsto</dt><dd>${a.custo?'<span class="num">R$ '+fmtR(a.custo)+'</span>':'Não orçado no PEE'}${a.rateio?`<br><span class="mut">Rateio igual do programa ${esc(a.rateio.prog)} do PDRH (R$ ${fmtR(a.rateio.total)} no total, Tabela 106 do Prognóstico) entre as ${a.rateio.n} ações do PEE ligadas a ele. É uma estimativa: o PDRH orça o programa para a bacia inteira, não por trecho.</span>`:''}</dd><dt>Fonte</dt><dd>${esc(a.fonte)}${a.obs?` <span class="err">(${esc(a.obs)})</span>`:''}</dd>${aj.obs?`<dt>Observação</dt><dd>${esc(aj.obs)}</dd>`:''}</dl>
@@ -540,7 +574,7 @@ async function detail(id){cur=id;const a=C.acoes.find(x=>x.id===id);if(!a)return
    <p class="note" style="margin:0">No nível 1 (meta de atendimento comprovada), os dois percentuais e os quatro documentos são obrigatórios.</p></fieldset>`})():''}
   ${assets?`<label>${ESG(a)?'Outros arquivos':'Arquivos de comprovação'} (PDF ou imagem; até ${LIMITE_MB} MB cada)<input type="file" id="rfi" multiple accept="application/pdf,image/png,image/jpeg,image/gif,image/webp"></label>`:`<p class="note">Anexos indisponíveis.</p>`}
   <div><button class="btn p" type="submit" id="rs">Salvar comprovação</button> <span id="rm" class="note"></span></div></form>`:'<p class="note">Sem conexão com o servidor: não dá para registrar comprovações agora.</p>'}
-  ${canAdmin&&db?`<details style="margin-top:20px"><summary style="cursor:pointer;font-weight:600;min-height:44px">Ajustes do gestor</summary><form class="form" id="af" style="margin-top:10px"><label>Prazo pactuado (ano)<input type="number" id="ap" min="2019" max="2060" value="${esc(aj.prazo||a.ano)}"></label><label class="pill"><input type="checkbox" id="ane"${aj.naoExec?' checked':''}> Marcar como "não executada"</label><label>Observação<textarea id="ao">${esc(aj.obs||'')}</textarea></label><div><button class="btn" type="submit">Salvar ajuste</button> <span id="am" class="note"></span></div></form></details>`:''}`;
+  ${validacaoIGAM(a,aj)}`;
   if(!$('#dlg').open)$('#dlg').showModal()}
 
 async function saveReg(ev){ev.preventDefault();const a=C.acoes.find(x=>x.id===cur);const btn=$('#rs'),msg=$('#rm');btn.disabled=true;msg.textContent='Salvando…';msg.className='note';
@@ -565,7 +599,11 @@ async function saveVal(f){const id=f.dataset.reg;const r=REG.find(x=>x._id===id)
   msg.textContent='Salvando…';msg.className='note vmsg';
   try{await db.doc('validacoes/'+id).set({acao:r.acao,bacia:r.bacia,status:dec,nivel:dec==='validada'?niv:null,docs:fd.getAll('doc'),orgao:org,processo:(fd.get('proc')||'').trim(),parecer:par,validador:meId||'',em:Date.now(),hist});
     msg.textContent='Validação registrada.'}catch(e){msg.textContent='Não foi possível salvar: '+(e&&e.message||e);msg.className='err vmsg'}}
-async function saveAj(ev){ev.preventDefault();try{await db.doc('ajustes/'+cur).set({prazo:+$('#ap').value||null,naoExec:$('#ane').checked,obs:$('#ao').value.trim(),em:Date.now()});$('#am').textContent='Ajuste salvo.'}catch(e){$('#am').textContent='Não foi possível salvar: '+(e&&e.message||e)}}
+async function saveAj(ev){ev.preventDefault();const anos={};
+  for(const tr of document.querySelectorAll('#af tr[data-ano]')){const q=n=>tr.querySelector(`[name=${n}]`);if(!q('niv')||q('niv').disabled)continue;
+    const niv=q('niv').value,sit=q('sit').value,par=q('par').value.trim();if(niv===''&&!sit&&!par)continue;anos[tr.dataset.ano]={nivel:niv===''?null:+niv,situacao:sit,parecer:par}}
+  $('#am').textContent='Salvando…';$('#am').className='note';
+  try{await db.doc('ajustes/'+cur).set({prazo:+$('#ap').value||null,obs:$('#ao').value.trim(),anos,em:Date.now()});$('#am').textContent='Validação IGAM salva.'}catch(e){$('#am').textContent='Não foi possível salvar: '+(e&&e.message||e);$('#am').className='err'}}
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',e=>{const q=e.target.closest('[data-qf],[data-vrem],[data-vadd]');
@@ -665,6 +703,18 @@ function mapa(){const sec=$('#mapSec');if(!B){sec.hidden=true;return}
   if(!(B in MAPAS)){sec.hidden=true;carregarMapa(B).then(()=>{if(MAPAS[B])mapa()});return}
   const M=MAPAS[B];if(!M){sec.hidden=true;return}
   sec.hidden=false;if(MB!==B)montarMapa(M);else pintarMapa();if(MSEL)detalheTrecho(MSEL)}
+/* estações de monitoramento da qualidade das águas do IGAM (enquadramento_mapa_<bacia>.json → estacoes; script estacoes_monitoramento.py) */
+const IQA_COR={'Excelente':'#0066FF','Bom':'#00B050','Médio':'#FFE600','Ruim':'#FF8C00','Muito Ruim':'#E60000'};
+let LEST=null;
+function ultIQA(e){const k=Object.keys(e.iqa||{}).sort();for(let i=k.length-1;i>=0;i--){const v=e.iqa[k[i]];if(v&&v.c)return[k[i],v]}return null}
+function camadaEstacoes(M){if(!LMAP.getPane('estacoes')){LMAP.createPane('estacoes').style.zIndex=450}
+  const g=L.layerGroup();for(const e of M.estacoes||[]){const u=ultIQA(e);const cor=u?IQA_COR[u[1].c]||'#bbb':'#bbb';
+    const anos=Object.entries(e.iqa||{}).slice(-8);
+    const m=L.circleMarker([e.lat,e.lon],{pane:'estacoes',radius:7,color:'#323332',weight:2,fillColor:cor,fillOpacity:1});
+    m.bindTooltip(`<b>${esc(e.cod)}</b> · ${esc(e.curso||'')}${u?`<br>IQA ${esc(u[0])}: ${esc(u[1].c)}${u[1].v!=null?' ('+String(u[1].v).replace('.',',')+')':''}`:''}`);
+    m.bindPopup(`<b>Estação ${esc(e.cod)}</b> — rede de monitoramento do IGAM<br>${esc(e.desc)}<br><span class="mut">${esc(e.mun)}${e.classe?' · '+esc(e.classe):''}${e.desde?' · desde '+esc(e.desde):''}</span>
+      <div class="est-iqa" aria-label="IQA por ano">${anos.map(([a,v])=>`<span style="background:${IQA_COR[v.c]||'#eee'}${v.c==='Excelente'||v.c==='Muito Ruim'?';color:#fff':''}" title="${esc(v.c)}">${esc(a)}${v.v!=null?': '+String(v.v).replace('.',','):''}</span>`).join('')}</div>`);
+    g.addLayer(m)}return g}
 function montarMapa(M){MB=B;MSEL=null;
   if(!LMAP){LMAP=L.map('mapa',{keyboard:true,preferCanvas:false});
   }
@@ -673,6 +723,8 @@ function montarMapa(M){MB=B;MSEL=null;
   if(LCONT)LMAP.removeLayer(LCONT);if(LWMS){LMAP.removeLayer(LWMS);$('#mWms').checked=false;$('#legwms').hidden=true}
   LWMS=L.tileLayer.wms(M.wms.url,{layers:M.wms.camada,format:'image/png',transparent:true,opacity:.55,attribution:'Enquadramento: IDE-Sisema'});
   LCONT=L.polygon(M.contorno.map(a=>a.map(([x,y])=>[y,x])),{color:'#323332',weight:1.5,dashArray:'5 5',fill:false,interactive:false}).addTo(LMAP);
+  if(LEST)LMAP.removeLayer(LEST);LEST=camadaEstacoes(M);if($('#mEst').checked)LEST.addTo(LMAP);
+  $('#mEst').closest('label').hidden=!(M.estacoes||[]).length;
   const nomes=(C.trechos[B]||{});
   for(const t of M.trechos){const ll=t.linhas.map(l=>l.map(([x,y])=>[y,x]));
     const casing=L.polyline(ll,{color:'#1d2a27',weight:7,opacity:.75,interactive:false}).addTo(LMAP);
@@ -683,8 +735,9 @@ function montarMapa(M){MB=B;MSEL=null;
   LMAP.fitBounds(LCONT.getBounds(),{padding:[10,10]});setTimeout(()=>LMAP.invalidateSize(),50);
   const fora=Object.keys(nomes).filter(k=>!M.trechos.some(t=>t.id===k));
   $('#mapT').textContent=`Mapa de efetivação dos trechos – ${B}`;
-  $('#mNota').textContent=`${M.trechos.length} trechos com traçado (${M.fonte}; gerado em ${M.gerado_em}).`+(fora.length?` ${fora.length} trecho(s) sem traçado no mapa (${fora.slice(0,4).join(', ')}${fora.length>4?'…':''}: rios federais, sem ficha no estudo); as ações deles continuam na lista.`:'');
-  $('#mLeg').innerHTML=FX.map(f=>`<span><i style="background:${f[2]}"></i>${esc(f[3])}</span>`).join('')+'<span><i style="background:transparent;border:1.5px dashed #323332;height:0"></i>limite da bacia</span>';
+  $('#mNota').textContent=`${M.trechos.length} trechos com traçado (${M.fonte}; gerado em ${M.gerado_em}).`+((M.estacoes||[]).length?` ${M.estacoes.length} estações: ${M.estacoes_fonte}.`:'')+(fora.length?` ${fora.length} trecho(s) sem traçado no mapa (${fora.slice(0,4).join(', ')}${fora.length>4?'…':''}: rios federais, sem ficha no estudo); as ações deles continuam na lista.`:'');
+  $('#mLeg').innerHTML=FX.map(f=>`<span><i style="background:${f[2]}"></i>${esc(f[3])}</span>`).join('')+'<span><i style="background:transparent;border:1.5px dashed #323332;height:0"></i>limite da bacia</span>'
+    +((M.estacoes||[]).length?'<span style="flex-basis:100%;height:0;padding:0"></span><span><b style="font-weight:600">Estações IGAM, IQA do último ano:</b></span>'+Object.entries(IQA_COR).map(([c,k])=>`<span><i class="est" style="background:${k}"></i>${c}</span>`).join(''):'');
   $('#mSel').innerHTML='<option value="">—</option>'+M.trechos.map(t=>t.id).sort((a,b)=>a.localeCompare(b,'pt',{numeric:true})).map(id=>`<option value="${esc(id)}">${esc(((nomes[id]||{}).nome)||id)}</option>`).join('');
   $('#mDet').innerHTML='<p class="mut" style="margin:0">Clique em um trecho no mapa ou escolha na lista acima para ver o avanço, as metas de classe e as ações previstas.</p>';
   pintarMapa()}
@@ -718,6 +771,7 @@ function detalheTrecho(id){if(!id||!LCAMADAS[id])return;const T=(C.trechos[MB]||
    ${v.L.length?`<button class="btn p" type="button" id="mVer">Ver as ${v.L.length} ações deste trecho na lista</button>`:''}`;
   const b=$('#mVer');if(b)b.onclick=()=>{st.t=MB+'|'+id;st.g='';$('#fg').value='';page=0;filters();list();$('#lista').scrollIntoView({behavior:'smooth'})}}
 $('#mSel').addEventListener('change',e=>selTrecho(e.target.value));
+$('#mEst').addEventListener('change',e=>{if(!LEST)return;if(e.target.checked)LEST.addTo(LMAP);else LMAP.removeLayer(LEST)});
 $('#mWms').addEventListener('change',e=>{const lg=$('#legwms');if(!LWMS)return;const M=MAPAS[MB];
   if(e.target.checked){LWMS.addTo(LMAP);LCONT.bringToFront();for(const c of Object.values(LCAMADAS)){c.casing.bringToFront();c.linha.bringToFront();c.hit.bringToFront()}
     lg.innerHTML=`<img alt="Legenda das classes de enquadramento (GeoServer do Sisema)" src="${esc(M.wms.url)}?service=WMS&request=GetLegendGraphic&format=image/png&layer=${encodeURIComponent(M.wms.camada)}">`;lg.hidden=false}
